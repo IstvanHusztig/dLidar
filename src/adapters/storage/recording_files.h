@@ -96,6 +96,62 @@ namespace dlidar
         return highest + 1;
     }
 
+    // Scan folders: each recording of the device goes into its own folder
+    // <station>-scan-<nr> inside the output directory; its files keep their
+    // names with NNNN = <nr> (docs/recording-format.md).
+    const char *const kScanFolderInfix = "-scan-";
+
+    // The folder name of scan `nr` of `station`: every character other than a
+    // letter, a digit, '-', '_' or '.' becomes '_', and so does a leading '.'.
+    inline std::string ScanFolderName(const std::string &station, int nr)
+    {
+        std::string safe = station;
+        for (char &c : safe)
+        {
+            bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                      c == '.';
+            if (!ok)
+                c = '_';
+        }
+        if (!safe.empty() && safe[0] == '.')
+            safe[0] = '_';
+        char number[16];
+        snprintf(number, sizeof number, "%04d", nr);
+        return safe + kScanFolderInfix + number;
+    }
+
+    // The scan number of a folder named <anything>-scan-<digits> (the last
+    // "-scan-" counts), else 0.
+    inline int ParseScanNumber(const std::string &name)
+    {
+        size_t at = name.rfind(kScanFolderInfix);
+        if (at == std::string::npos)
+            return 0;
+        size_t first = at + strlen(kScanFolderInfix);
+        if (first == name.size() || name.size() - first > 9)
+            return 0;
+        int nr = 0;
+        for (size_t i = first; i < name.size(); i++)
+        {
+            if (name[i] < '0' || name[i] > '9')
+                return 0;
+            nr = nr * 10 + (name[i] - '0');
+        }
+        return nr;
+    }
+
+    // The scan number for a new recording: one above the highest used in `dir`
+    // by a scan folder (any station) or by a flat recording file of older builds.
+    inline int NextScanNumber(const std::string &dir)
+    {
+        int highest = NextSessionIndex(dir) - 1;
+        std::error_code ec;
+        for (const auto &entry : std::filesystem::directory_iterator(dir, ec))
+            if (entry.is_directory(ec))
+                highest = std::max(highest, ParseScanNumber(entry.path().filename().string()));
+        return highest + 1;
+    }
+
     // Session numbers of unfinished recordings (points temp files) in `dir`, ascending.
     inline std::vector<int> LeftoverSessions(const std::string &dir)
     {

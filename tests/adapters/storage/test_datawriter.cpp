@@ -711,6 +711,157 @@ void TestEmptyPointCloud()
     laszip_destroy(reader);
     fs::remove_all(dir);
 }
+
+// Scan folders: names, sanitizing and the numbering across station names and
+// the flat files of older builds.
+void TestScanFolderNames()
+{
+    printf("scan folder names and numbers\n");
+    CHECK(ScanFolderName("dLidar", 7) == "dLidar-scan-0007", "%s", ScanFolderName("dLidar", 7).c_str());
+    CHECK(ScanFolderName("Cave/Unit 2", 12) == "Cave_Unit_2-scan-0012", "%s", ScanFolderName("Cave/Unit 2", 12).c_str());
+    CHECK(ScanFolderName(".hidden", 1) == "_hidden-scan-0001", "%s", ScanFolderName(".hidden", 1).c_str());
+    CHECK(ScanFolderName("a.b_c-d", 12345) == "a.b_c-d-scan-12345", "%s", ScanFolderName("a.b_c-d", 12345).c_str());
+    CHECK(ParseScanNumber("dLidar-scan-0009") == 9 && ParseScanNumber("x-scan-y-scan-0003") == 3, "parse");
+    CHECK(ParseScanNumber("recovered_20261207_101010") == 0 && ParseScanNumber("dLidar-scan-") == 0 &&
+              ParseScanNumber("dLidar-scan-00a1") == 0,
+          "not scan folders");
+
+    std::string dir = MakeTempDir();
+    CHECK(NextScanNumber(dir) == 1, "empty directory");
+    std::ofstream(JoinPath(dir, LazName(4)));
+    std::ofstream(JoinPath(dir, ImuCsvName(4)));
+    CHECK(NextScanNumber(dir) == 5, "after flat lidar0004.laz: %d", NextScanNumber(dir));
+    fs::create_directory(JoinPath(dir, "dLidar-scan-0009"));
+    CHECK(NextScanNumber(dir) == 10, "after dLidar-scan-0009: %d", NextScanNumber(dir));
+    fs::create_directory(JoinPath(dir, "recovered_20261207_101010"));
+    fs::create_directory(JoinPath(dir, "recovered_20261207_101010-scan-0099x"));
+    CHECK(NextScanNumber(dir) == 10, "recovered folders count: %d", NextScanNumber(dir));
+    std::ofstream(JoinPath(dir, "notes-scan-0050")); // a file, not a folder
+    CHECK(NextScanNumber(dir) == 10, "a file named like a scan folder counts");
+    fs::remove_all(dir);
+}
+
+// Open(dir, session) numbers the files with the given session.
+void TestOpenWithSession()
+{
+    printf("a writer opened with session 7 writes imu0007.csv\n");
+    std::string dir = MakeTempDir();
+    ContinuousDataWriter w(kRecordingProfile);
+    CHECK(w.Open(dir, 7) && w.SessionIndex() == 7, "open with 7");
+    int64_t imu = 0, pts = 0;
+    w.AppendChunk(Chunk(0, imu, pts, 10, 100));
+    CHECK(w.CloseAndPackageLAZ(), "close");
+    CHECK(fs::exists(JoinPath(dir, ImuCsvName(7))) && fs::exists(JoinPath(dir, LazName(7))), "imu0007.csv, lidar0007.laz");
+    fs::remove_all(dir);
+}
+
+void RecordOnce(FileRecordingStorage &storage)
+{
+    CHECK(storage.Open(), "open");
+    int64_t imu = 0, pts = 0;
+    storage.Append(Chunk(0, imu, pts, 10, 100));
+    CHECK(storage.Close(), "close");
+}
+
+// With a station name each recording gets its own folder; without one the
+// files stay flat (replay tools).
+void TestScanFolderStorage()
+{
+    printf("a storage with a station writes each recording into its own scan folder\n");
+    std::string dir = MakeTempDir();
+    FileRecordingStorage storage(dir, kRecordingProfile, {kRecordingProfile}, "dLidar");
+    CHECK(storage.Location() == dir, "location before the first recording: %s", storage.Location().c_str());
+    for (int nr = 1; nr <= 2; nr++)
+    {
+        RecordOnce(storage);
+        std::string folder = JoinPath(dir, ScanFolderName("dLidar", nr));
+        CHECK(storage.Location() == folder, "location %s", storage.Location().c_str());
+        CHECK(fs::exists(JoinPath(folder, LazName(nr))) && fs::exists(JoinPath(folder, ImuCsvName(nr))) &&
+                  fs::exists(JoinPath(folder, PacketLogName(nr))) && fs::exists(JoinPath(folder, PacketStateName(nr))),
+              "files in %s", folder.c_str());
+        CHECK(!fs::exists(JoinPath(folder, PointsTempName(nr))), "temp file left in %s", folder.c_str());
+        size_t files = 0;
+        for (const auto &e : fs::directory_iterator(folder))
+            files += e.path().extension() == ".csv" || e.path().extension() == ".laz" || e.path().extension() == ".las";
+        CHECK(files == 2, "%zu csv/las/laz files in %s", files, folder.c_str());
+    }
+    CHECK(fs::exists(JoinPath(dir, "dLidar-scan-0001")) && fs::exists(JoinPath(dir, "dLidar-scan-0002")), "two folders");
+    size_t entries = (size_t)std::distance(fs::directory_iterator(dir), fs::directory_iterator());
+    CHECK(entries == 2, "%zu entries in the output directory", entries);
+
+    // A folder that already exists with the next number is skipped.
+    fs::create_directory(JoinPath(dir, "Unit2-scan-0003"));
+    FileRecordingStorage renamed(dir, kRecordingProfile, {kRecordingProfile}, "Unit2");
+    RecordOnce(renamed);
+    CHECK(renamed.Location() == JoinPath(dir, "Unit2-scan-0004"), "renamed station: %s", renamed.Location().c_str());
+    fs::remove_all(dir);
+
+    // No station: flat, as before.
+    dir = MakeTempDir();
+    FileRecordingStorage flat(dir, kRecordingProfile, {kRecordingProfile});
+    RecordOnce(flat);
+    CHECK(flat.Location() == dir && fs::exists(JoinPath(dir, LazName(1))) && fs::exists(JoinPath(dir, ImuCsvName(1))),
+          "flat recording");
+    fs::remove_all(dir);
+}
+
+// A leftover inside a scan folder is finished in place; one of an older build
+// directly in the output directory still goes to recovered_<time>/.
+void TestScanFolderRecovery()
+{
+    printf("leftovers inside scan folders are finished in place\n");
+    for (bool move_aside : {true, false})
+    {
+        std::string dir = MakeTempDir();
+        std::string folder = JoinPath(dir, "dLidar-scan-0003");
+        fs::create_directory(folder);
+        {
+            std::ofstream bin(JoinPath(folder, PointsTempName(3)), std::ios::binary);
+            WritePointsTempHeader(bin, kRecordingProfile.sensor_id);
+            for (int64_t i = 0; i < 100; i++)
+            {
+                PointRecord p = Point(i);
+                bin.write(reinterpret_cast<const char *>(&p), sizeof p);
+            }
+            std::string rows = kImuCsvHeader;
+            for (int i = 0; i < 5; i++)
+                AppendImuRow(rows, Imu(i));
+            std::ofstream(JoinPath(folder, ImuCsvName(3)), std::ios::binary) << rows << "0.00100";
+        }
+        FileRecordingStorage storage(dir, kRecordingProfile, {kRecordingProfile}, "dLidar");
+        CHECK(storage.RecoverLeftovers(move_aside), "recovery (move_aside %d)", move_aside);
+        size_t rows = 0;
+        std::string why;
+        CHECK(fs::exists(JoinPath(folder, LazName(3))) && !fs::exists(JoinPath(folder, PointsTempName(3))), "finished in place");
+        CHECK(CsvIsClean(JoinPath(folder, ImuCsvName(3)), &rows, &why) && rows == 5, "%s rows %zu", why.c_str(), rows);
+        bool recovered_folder = false;
+        for (const auto &e : fs::directory_iterator(dir))
+            recovered_folder |= e.path().filename().string().rfind("recovered_", 0) == 0;
+        CHECK(!recovered_folder, "a recovered_ folder was made");
+
+        RecordOnce(storage);
+        CHECK(storage.Location() == JoinPath(dir, "dLidar-scan-0004"), "next: %s", storage.Location().c_str());
+        fs::remove_all(dir);
+    }
+
+    // An older build's leftover directly in the output directory.
+    std::string dir = MakeTempDir();
+    {
+        std::ofstream bin(JoinPath(dir, PointsTempName(3)), std::ios::binary);
+        WritePointsTempHeader(bin, kRecordingProfile.sensor_id);
+        PointRecord p = Point(0);
+        bin.write(reinterpret_cast<const char *>(&p), sizeof p);
+    }
+    FileRecordingStorage storage(dir, kRecordingProfile, {kRecordingProfile}, "dLidar");
+    CHECK(storage.RecoverLeftovers(true), "flat recovery");
+    std::string recovered;
+    for (const auto &e : fs::directory_iterator(dir))
+        if (e.path().filename().string().rfind("recovered_", 0) == 0)
+            recovered = e.path().string();
+    CHECK(!recovered.empty() && fs::exists(JoinPath(recovered, LazName(3))), "flat leftover into recovered_<time>/");
+    CHECK(!fs::exists(JoinPath(dir, PointsTempName(3))), "flat temp file left");
+    fs::remove_all(dir);
+}
 } // namespace
 
 int main()
@@ -730,6 +881,10 @@ int main()
     TestRecordingInfo();
     TestNoDiagnostics();
     TestFreeSpace();
+    TestScanFolderNames();
+    TestOpenWithSession();
+    TestScanFolderStorage();
+    TestScanFolderRecovery();
     printf(g_failures ? "Data writer: %d checks FAILED\n" : "Data writer: all checks passed\n", g_failures);
     return g_failures ? 1 : 0;
 }

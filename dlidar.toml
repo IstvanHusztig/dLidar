@@ -59,5 +59,8 @@ gpio = 22
 # Serve the phone link over Bluetooth LE (the app finds the scanner by its
 # service UUID; this name is shown).
 ble = true
-# 1 to 20 printable ASCII characters.
-name = "dLidar"
+# The scanner's station name, 1 to 20 printable ASCII characters: advertised
+# over Bluetooth when pairing, and the name of every recording's folder in
+# ~/PointCloudDump/: <name>-scan-<nr> (dLidar-scan-0007), <nr> one higher on
+# every scan. Characters not allowed in a folder name become _ there.
+name = "dLidar-pityu"

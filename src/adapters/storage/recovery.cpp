@@ -96,4 +96,18 @@ namespace dlidar
             ok = RecoverSession(dir, index, move_aside, profiles) && ok;
         return ok;
     }
+
+    bool RecoverScanFolders(const std::string &dir, const std::vector<RecordingProfile> &profiles)
+    {
+        std::vector<std::string> folders;
+        std::error_code ec;
+        for (const auto &entry : std::filesystem::directory_iterator(dir, ec))
+            if (entry.is_directory(ec) && ParseScanNumber(entry.path().filename().string()) > 0)
+                folders.push_back(entry.path().string());
+        std::sort(folders.begin(), folders.end());
+        bool ok = true;
+        for (const std::string &folder : folders)
+            ok = RecoverInterruptedRecording(folder, /*move_aside=*/false, profiles) && ok;
+        return ok;
+    }
 }

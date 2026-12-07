@@ -16,4 +16,9 @@ namespace dlidar
     // names (its packetstate header is written if trimming empties that file).
     // Returns false if something was found and failed.
     bool RecoverInterruptedRecording(const std::string &dir, bool move_aside, const std::vector<RecordingProfile> &profiles);
+
+    // Finalizes every unfinished recording inside the scan folders of `dir`
+    // (<station>-scan-<nr>), in place: the next recording takes a new folder.
+    // Returns false if something was found and failed.
+    bool RecoverScanFolders(const std::string &dir, const std::vector<RecordingProfile> &profiles);
 }

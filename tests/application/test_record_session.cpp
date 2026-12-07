@@ -167,6 +167,26 @@ void TestStorageOpenFails()
     std::vector<std::string> e = events.Events();
     CHECK(std::count(e.begin(), e.end(), "warning:Fatal Error: Failed to open output streams!") == 1, "warning");
     CHECK(events.States().back() == "error" && storage.closes == 0 && sensor.stopped, "ends in error, sensor stopped");
+    std::vector<std::string> want{"preparing", "error"};
+    CHECK(events.States() == want, "no recording state");
+}
+
+// The storage names a new place when it opens (a scan folder): the Recording,
+// Finalizing and Idle states carry it, Preparing still the old one.
+void TestLocationFromOpen()
+{
+    printf("the location of the opened storage reaches the states\n");
+    FakeSensor sensor;
+    Script(sensor);
+    MemoryStorage storage;
+    storage.open_location = "/out/dLidar-scan-0007";
+    LocationEvents events;
+    RecordSession session(sensor, storage, events, Config());
+    CHECK(session.Run(StopToken()), "run failed");
+    std::vector<std::string> want{"preparing memory", "recording /out/dLidar-scan-0007",
+                                  "finalizing /out/dLidar-scan-0007", "idle /out/dLidar-scan-0007"};
+    CHECK(events.seen == want, "states and locations");
+    CHECK(session.Status().location == "/out/dLidar-scan-0007", "final status");
 }
 
 // The storage throws while writing: the capture stops, the files are still
@@ -402,6 +422,7 @@ int main()
     TestFullRecording();
     TestFailingChannels();
     TestStorageOpenFails();
+    TestLocationFromOpen();
     TestStorageThrows();
     TestSensorThrows();
     TestSensorSilent();

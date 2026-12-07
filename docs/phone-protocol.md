@@ -32,7 +32,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 
 ```
 ← {"event":"progress","seq":5,"data":{"chunks":12,"points":168000}}
-← {"event":"state","seq":9,"dropped":3,"data":{"state":"idle","chunks":40,"points":560000,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
+← {"event":"state","seq":9,"dropped":3,"data":{"state":"idle","chunks":40,"points":560000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ```
 
 ## Ordering and ids
@@ -98,7 +98,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 | `state` | `idle`, `preparing` (sensor start-up), `recording`, `finalizing` (files being finished) or `error`. `error` lasts until the next recording starts; a start is accepted in `error` as in `idle`. |
 | `chunks`, `points` | of the current or last recording (unsigned 64-bit for `points`) |
 | `last_ok` | the last finished recording was saved completely; `true` before the first recording |
-| `location` | the absolute path of the output directory, never empty |
+| `location` | an absolute path, never empty: the scan folder of the current recording from Recording on, and of the last one afterwards (`/home/pi/PointCloudDump/dLidar-scan-0007`); the output directory before the first recording since dLidar started |
 | `free_bytes` | free space there, or `null` if it cannot be read |
 | `warnings` | the current or last recording's warnings (`kind`, `text`), at most the 16 newest, emptied when a recording starts. The reason for `error` is among them. |
 | `summary` | the last recording's summary (as in the `summary` event), or `null` |
@@ -278,13 +278,13 @@ A whole recording, as a connected client sees it:
 
 ```
 ← {"event":"state","seq":1,"data":{"state":"preparing","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
-← {"event":"state","seq":2,"data":{"state":"recording","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
+← {"event":"state","seq":2,"data":{"state":"recording","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ← {"event":"progress","seq":3,"data":{"chunks":14,"points":196000}}
 ← {"event":"warning","seq":4,"data":{"kind":"lens_dirty","text":"The lens is 7% dirty; clean it."}}
 ← {"event":"progress","seq":5,"data":{"chunks":28,"points":392000}}
-← {"event":"state","seq":6,"data":{"state":"finalizing","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
+← {"event":"state","seq":6,"data":{"state":"finalizing","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ← {"event":"summary","seq":7,"data":{"imu_mode":"sensor","decision":"sensor stamps increase, evenly spaced, host rate","imu_in":10000,"imu_out":10000,"lost_samples":0}}
-← {"event":"state","seq":8,"data":{"state":"idle","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
+← {"event":"state","seq":8,"data":{"state":"idle","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ```
 
 ## Results that come later

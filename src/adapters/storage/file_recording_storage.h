@@ -18,11 +18,18 @@ namespace dlidar
     // (its packetstate header: none means no packetstate files); `profiles`
     // lists every known sensor, so leftovers of any of them are finished as
     // the sensor that recorded them (it must contain `profile`).
+    //
+    // With a `station` name (the device) every recording goes into its own
+    // new folder <station>-scan-<nr> inside `dir`, its files numbered <nr>
+    // (docs/recording-format.md). Without one (replay tools, tests) the files
+    // go directly into `dir`.
     class FileRecordingStorage : public RecordingStorage, public StorageSpace
     {
     public:
-        FileRecordingStorage(std::string dir, const RecordingProfile &profile, std::vector<RecordingProfile> profiles)
-            : dir_(std::move(dir)), profile_(profile), profiles_(std::move(profiles)) {}
+        FileRecordingStorage(std::string dir, const RecordingProfile &profile, std::vector<RecordingProfile> profiles,
+                             std::string station = {})
+            : dir_(std::move(dir)), profile_(profile), profiles_(std::move(profiles)), station_(std::move(station)),
+              location_(dir_) {}
 
         // Finishing a recording needs about half its points temp file again
         // (the LAZ was 0.38x in a 300 s Mid-360S replay), plus this margin; a
@@ -55,7 +62,26 @@ namespace dlidar
                 return false;
             }
             writer_ = std::make_unique<ContinuousDataWriter>(profile_, profiles_);
-            return writer_->Open(dir_);
+            if (station_.empty())
+                return writer_->Open(dir_);
+
+            // A new scan folder; a folder that appeared in between (EEXIST)
+            // moves on to the next number.
+            int nr = NextScanNumber(dir_);
+            for (int attempt = 0;; attempt++, nr++)
+            {
+                std::string folder = JoinPath(dir_, ScanFolderName(station_, nr));
+                if (mkdir(folder.c_str(), 0755) == 0)
+                {
+                    location_ = folder;
+                    return writer_->Open(folder, nr);
+                }
+                if (errno != EEXIST || attempt >= 9)
+                {
+                    std::cerr << "Error: cannot create " << folder << ": " << strerror(errno) << std::endl;
+                    return false;
+                }
+            }
         }
         void Append(const SensorChunk &chunk) override { writer_->AppendChunk(chunk); }
         bool HasRoom(std::string &why) override
@@ -73,13 +99,23 @@ namespace dlidar
             writer_.reset();
             return ok;
         }
-        bool RecoverLeftovers(bool move_aside) override { return RecoverInterruptedRecording(dir_, move_aside, profiles_); }
-        std::string Location() const override { return dir_; }
+        // Older builds' leftovers directly in `dir` first (moved aside or in
+        // place), then those inside scan folders (always in place).
+        bool RecoverLeftovers(bool move_aside) override
+        {
+            bool flat = RecoverInterruptedRecording(dir_, move_aside, profiles_);
+            return RecoverScanFolders(dir_, profiles_) && flat;
+        }
+        // The output directory until the first recording, then the folder of
+        // the current or last one.
+        std::string Location() const override { return location_; }
 
     private:
         std::string dir_;
         RecordingProfile profile_;
         std::vector<RecordingProfile> profiles_;
+        std::string station_;
+        std::string location_;
         std::unique_ptr<ContinuousDataWriter> writer_;
     };
 }

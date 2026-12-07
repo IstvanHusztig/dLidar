@@ -74,7 +74,7 @@ Enforcement:
   - `LiveLivoxSource` is the Livox-SDK2 reader: callbacks on the SDK's thread into a `LivoxPacketPool` that never drops, a best-effort start-up (commands may go unanswered) and the 2 s backlog drop.
   - `SyntheticLivoxSource` replays a packet log as Mid-360S packets (`livox_packet_builder.h`).
   - `livox_conversion` and `livox_packet_state` handle the Mid-360S packets (only the SDK's packed structs).
-- `storage/`: `FileRecordingStorage`, `ContinuousDataWriter`, the LAZ encoder (the only LASzip user), recovery, packet log reading, and the crash guard.
+- `storage/`: `FileRecordingStorage`, `ContinuousDataWriter`, the LAZ encoder (the only LASzip user), recovery, packet log reading, and the crash guard. Given a station name (the device: `[phone] name`), `FileRecordingStorage` puts each recording into a new folder `<station>-scan-<nr>` and numbers its files `<nr>`; without one (replay tools, tests) it writes flat. `Location()` is the output directory until the first `Open()`, then the current or last scan folder. `RecoverLeftovers` finishes flat leftovers of older builds (into `recovered_<time>/` on start) and then those inside scan folders, in place.
 - `console/`: `ConsoleEvents`, the texts `bin/dLidar` prints.
 - `gpio/`: the push button and the status LED on the Pi's header (`docs/manual.html`, "Wiring and pinout"). `GpioLine` is the only code that sees `<linux/gpio.h>` (kernel GPIO uAPI v2, no library).
   - `ButtonInput` (input channel): its own thread, `PressDetector` (pure: debounce, short and long press), callbacks.
@@ -132,11 +132,11 @@ States: Idle → Preparing (sensor start-up) → Recording → Finalizing (senso
 
 A new start is accepted from Idle or Error. A start command in any other state is rejected, and the current state is returned. The state that `Status()` and `StartRecording` report is the one that decides: an accepted start reads Preparing at once, and the final Idle/Error is stored before the channels hear of it, so a channel may start the next recording from its `OnState(Idle)`.
 
-The storage opens only once the sensor has started, so a recording that never started (sensor failure, stop during Preparing: Preparing → Idle) leaves no files for dMapper to read.
+The storage opens only once the sensor has started, so a recording that never started (sensor failure, stop during Preparing: Preparing → Idle) leaves no files for dMapper to read. It opens on the worker, before the writer thread starts and before Recording is published, so the Recording state already carries the recording's `location`; a storage that does not open ends the recording in Error without a Recording state.
 
 The phone link is an output and an input channel: `PhoneEvents` runs on the hub's thread for it and hands events to its own loop thread through the mailbox; requests are answered on the loop from `DeviceApi` (a mutex copy of the status, a statvfs; `recording.start` / `recording.stop` call `ScannerController`, which never blocks on a recording, so the loop never waits). A stop from the phone saves the recording like the button. A client that does not read gets no events until it does (its latest state and progress are kept, the rest counted in `dropped`) and is closed past 64 KiB of unsent bytes, so no client can delay a recording. `wifi.connect` hands the join to `WifiSetup` and answers at once. `NmcliWifi` runs it on its own thread and never touches the sensor's Ethernet, so a join during a recording leaves the recording alone. The outcome comes back to the loop through `PhoneLoop::Invoke`, and `wifi.status` reads a cached link, so the loop never waits for NetworkManager either.
 
-Threads: the controller's worker runs the recordings (capture loop, `CaptureTiming`, the events of the recording) and each recording has a writer thread (storage, storage warnings). The sensor is only used by the worker and the storage only by the writer. The chunk queue between them is not bounded, since dropping chunks would break the recording; past 50 waiting chunks a warning is sent.
+Threads: the controller's worker runs the recordings (capture loop, `CaptureTiming`, the events of the recording) and each recording has a writer thread (storage, storage warnings). The sensor is only used by the worker and the storage, after its `Open()` and `Location()` on the worker, only by the writer. The chunk queue between them is not bounded, since dropping chunks would break the recording; past 50 waiting chunks a warning is sent.
 
 ## Recordings are byte-identical
 

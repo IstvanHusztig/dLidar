@@ -16,7 +16,13 @@ Each sensor adapter describes its recordings with a `RecordingProfile` (`src/dom
 
 ## Files of a recording
 
-All files are in `/home/$USER/PointCloudDump/` and share the session number NNNN, the next free 4-digit number (`NextSessionIndex`, `src/adapters/storage/recording_files.h`).
+Each recording of the device is in its own folder `/home/$USER/PointCloudDump/<station>-scan-<nr>/`, for example `dLidar-scan-0007/`:
+
+- `<station>` is the scanner's station name, the `[phone] name` setting (the name it advertises over Bluetooth, default `dLidar`). Every character other than a letter, a digit, `-`, `_` or `.` becomes `_`, and so does a leading `.` (`"Cave/Unit 2"` gives `Cave_Unit_2-scan-0012`).
+- `<nr>` is the scan number, at least 4 digits: one above the highest number used in `PointCloudDump/` by any `*-scan-<nr>` folder (whatever its station name) or by a flat recording file of an older build, so a number is never used twice, also after renaming the station (`NextScanNumber`, `ScanFolderName`, `src/adapters/storage/recording_files.h`).
+- The folder is created with the files, once the sensor has started; a failed start leaves no folder.
+
+The files in the folder share the session number NNNN = `<nr>`, so a file copied out of its folder still names its scan. Recordings of builds before the scan folders are directly in `PointCloudDump/`, numbered by the next free number (`NextSessionIndex`); they stay there. The replay tools (`replay_capture`, `tools/golden_replay.sh`) still write flat. The layout is not part of the recording format: the format version did not change with it.
 
 | File | Since | Content |
 |---|---|---|
@@ -27,7 +33,7 @@ All files are in `/home/$USER/PointCloudDump/` and share the session number NNNN
 | `packetstateNNNN.tsv` | 2 | One row per point packet with the sensor's own diagnostics columns (L2: state, calibration and angle parameters; Mid-360S: see below). |
 | `points_tempNNNN.bin` | 1 | Exists only while recording; the crash-recovery source of the LAZ. |
 
-dMapper reads every `.csv`, `.las` and `.laz` in the folder, so a recording has no other file with those extensions. A recording interrupted by a kill, crash or power loss is finalized on the next start into `recovered_<time>/`, with all its files.
+dMapper reads every `.csv`, `.las` and `.laz` in the folder it is given, so a recording has no other file with those extensions; point it at one scan folder (it holds exactly one LAZ/CSV pair). dMapper does not search subfolders, so `PointCloudDump/` itself has no new recordings for it. A recording interrupted by a kill, crash or power loss is finalized on the next start (or with `--finalize`) inside its scan folder; one of an older build directly in `PointCloudDump/` goes into `recovered_<time>/` with all its files (in place with `--finalize`).
 
 ## `lidarNNNN.laz`
 

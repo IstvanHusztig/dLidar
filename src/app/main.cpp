@@ -113,9 +113,11 @@ int main(int argc, char *argv[])
 	}
 	std::cerr << "settings: " << settings.source << " (sensor " << SensorKindName(settings.sensor) << ")" << std::endl;
 
-	// Recordings go to numbered files in OutputDirectory(), described by the
-	// chosen sensor's profile (its diagnostics rows go to packetstateNNNN.tsv).
-	dlidar::FileRecordingStorage storage(OutputDirectory(), ProfileFor(settings), AllProfiles());
+	// Each recording goes into its own folder <station>-scan-<nr> in
+	// OutputDirectory(), named after the scanner ([phone] name, the name it
+	// advertises over Bluetooth), described by the chosen sensor's profile
+	// (its diagnostics rows go to packetstateNNNN.tsv).
+	dlidar::FileRecordingStorage storage(OutputDirectory(), ProfileFor(settings), AllProfiles(), settings.phone.name);
 	if (finalize)
 	{
 		// Only convert an interrupted recording in place, no capture.
@@ -128,8 +130,9 @@ int main(int argc, char *argv[])
 	config.setup.mount = settings.Mount(); // a proper rotation (checked by the settings)
 	config.target_chunks = 0; // no limit: a recording ends on a stop, a failure or low disk space
 
-	// A recording that was killed or lost power is finalized into its own
-	// subdirectory first, so the new recording does not overwrite it.
+	// A recording that was killed or lost power is finalized first: inside
+	// its scan folder, or (older builds' flat files) into its own
+	// recovered_<time> subdirectory, so the new recording does not mix with it.
 	if (!storage.RecoverLeftovers(true))
 	{
 		std::cerr << "Could not finalize the previous recording; fix that first (or run with --finalize)." << std::endl;
