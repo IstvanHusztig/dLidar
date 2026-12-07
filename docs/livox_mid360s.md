@@ -51,7 +51,11 @@ How dLidar records the Livox Mid-360S, the second supported sensor next to the U
 
 ### Tag filter
 
-Each point has a tag byte with three 2-bit confidence fields: bits 0–1 glued objects, bits 2–3 rain/fog/dust, bits 4–5 other (0 high, 1 medium, 2 low). By default every point is kept. `drop_low_confidence = true` drops the points with "low" in the glue or rain/fog/dust field. `packetstateNNNN.tsv` counts them per packet either way.
+Each point has a tag byte with three 2-bit confidence fields: bits 0–1 glued objects, bits 2–3 rain/fog/dust, bits 4–5 other (0 high, 1 medium, 2 low). Built-in defaults keep every point; the shipped `dlidar.toml` enables `drop_low_confidence = true` with `confidence_policy = "low"`. The boolean gates filtering. Policies: `legacy` (the default for old configurations) rejects low glue/dust only; `low` rejects low in any of the three fields; `strict` also rejects medium in any field. Reserved field value 3 and bits 6–7 are not treated as confidence levels. Filtering preserves each retained point's original sample index and time. This is application-side filtering, not a command changing the sensor's output.
+
+Filtering accepts only version 0 packets with zero reserved header bytes. The pinned SDK calls bytes 12–23 reserved, while the protocol text mentions `pack_info.tag_type` without a field layout in its table. We do not guess its offset: a nonzero reserved header or unknown version stops filtered recording with an explicit unsupported-format error. Unfiltered recording still captures the raw header bytes and tags for investigation. Validate the real firmware's headers at bring-up before unattended capture.
+
+Packet diagnostics append counts and raw tags (see `docs/recording-format.md`). These add roughly 0.5 MB/s at 200k points/s, including hex tags and counters. Capture with filtering **off** to collect a baseline for offline off/low/strict comparisons: tags alone cannot reconstruct the coordinates of points already discarded. Recording 0003 has no individual tags and cannot supply this comparison. No claim that filtering fixes its trajectory bend has been validated.
 
 ### `packetstateNNNN.tsv` columns
 

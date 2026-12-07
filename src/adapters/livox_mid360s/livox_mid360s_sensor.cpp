@@ -2,10 +2,13 @@
 
 #include "adapters/livox_mid360s/livox_conversion.h"
 
+#include <cmath>
+#include <stdexcept>
+
 namespace dlidar
 {
-    LivoxMid360sSensor::LivoxMid360sSensor(std::unique_ptr<livox::LivoxPacketSource> source, bool drop_low_confidence)
-        : source_(std::move(source)), drop_low_confidence_(drop_low_confidence)
+    LivoxMid360sSensor::LivoxMid360sSensor(std::unique_ptr<livox::LivoxPacketSource> source, bool drop_low_confidence, livox::ConfidencePolicy policy)
+        : source_(std::move(source)), drop_low_confidence_(drop_low_confidence), confidence_policy_(policy)
     {
     }
 
@@ -16,6 +19,7 @@ namespace dlidar
         info.versions.sensor_model = livox::kRecordingProfile.sensor_model;
         info.versions.imu_position_m = livox::kImuPositionM;
         info.default_filter = livox::kDefaultFilter;
+        info.versions.point_confidence_filter = drop_low_confidence_ ? livox::ConfidencePolicyName(confidence_policy_) : "off";
         return info;
     }
 
@@ -41,6 +45,9 @@ namespace dlidar
         if (h.data_type == kLivoxLidarImuData)
         {
             livox::ParseImu(data, imu_);
+            for (int axis = 0; axis < 3; axis++)
+                if (!std::isfinite(imu_.gyro_rads[axis]) || !std::isfinite(imu_.accel_mps2[axis]))
+                    throw std::runtime_error("Livox IMU contains a non-finite value; recording stopped");
             if (!has_imu_cnt_)
                 imu_seq_ = h.udp_cnt;
             else
@@ -54,7 +61,14 @@ namespace dlidar
             return p;
         }
 
-        states_.push_back(livox::MakePointPacketState(data)); // every point packet, empty ones too
+        if (drop_low_confidence_)
+        {
+            bool known_header = h.version == 0;
+            for (uint8_t byte : h.rsvd) known_header = known_header && byte == 0;
+            if (!known_header)
+                throw std::runtime_error("Livox confidence filter requires version 0 with zero reserved header bytes; unsupported tag format");
+        }
+        states_.push_back(livox::MakePointPacketState(data, drop_low_confidence_, confidence_policy_)); // every point packet, empty ones too
         bool cartesian = h.data_type == kLivoxLidarCartesianCoordinateHighData;
         if (!cartesian)
             other_points_++;
@@ -77,7 +91,7 @@ namespace dlidar
 
     void LivoxMid360sSensor::ConvertPoints(int64_t zero_ns, const PointFilter &filter, std::vector<PointRecord> &out)
     {
-        livox::ParsePoints(source_->Data(), zero_ns, filter, drop_low_confidence_, out);
+        livox::ParsePoints(source_->Data(), zero_ns, filter, drop_low_confidence_, out, confidence_policy_);
     }
 
     void LivoxMid360sSensor::TakeRows(int64_t zero_ns, std::string &out)

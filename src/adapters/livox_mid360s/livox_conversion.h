@@ -54,6 +54,25 @@ namespace dlidar::livox
     // Tag bits 0-1 (glued objects) or 2-3 (rain, fog, dust) say "low confidence".
     inline bool LowConfidence(uint8_t tag) { return (tag & 3) == 2 || ((tag >> 2) & 3) == 2; }
 
+    // Legacy preserves the original boolean's glue/dust-only behavior.
+    enum class ConfidencePolicy { Legacy, Low, Strict };
+    inline const char *ConfidencePolicyName(ConfidencePolicy p)
+    {
+        return p == ConfidencePolicy::Legacy ? "legacy" : p == ConfidencePolicy::Low ? "low" : "strict";
+    }
+    inline bool RejectConfidence(uint8_t tag, ConfidencePolicy policy)
+    {
+        if (policy == ConfidencePolicy::Legacy)
+            return LowConfidence(tag);
+        for (int shift : {0, 2, 4})
+        {
+            const int confidence = (tag >> shift) & 3;
+            if (confidence == 2 || (policy == ConfidencePolicy::Strict && confidence == 1))
+                return true;
+        }
+        return false; // reserved values/bits are not confidence levels
+    }
+
     // IMU packet (data type 0, checked) -> its sample in the sensor frame, SI
     // units, absolute sensor stamp; `seq` is left to the caller.
     void ParseImu(const uint8_t *data, ImuReading &out);
@@ -63,5 +82,5 @@ namespace dlidar::livox
     // `filter` rejects are skipped, and with `drop_low_confidence` the ones
     // the sensor flags as low confidence.
     void ParsePoints(const uint8_t *data, int64_t zero_ns, const PointFilter &filter, bool drop_low_confidence,
-                     std::vector<PointRecord> &out);
+                     std::vector<PointRecord> &out, ConfidencePolicy policy = ConfidencePolicy::Legacy);
 }

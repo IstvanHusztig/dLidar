@@ -264,6 +264,15 @@ const std::vector<Key> &Schema()
 			 return std::string("is no longer supported: open the pairing window with tools/pair.sh (signal "
 								"SIGUSR1); remove pairing_at_start");
 		 }},
+        {"livox_mid360s", "confidence_policy",
+         [](const Value &v, S &s) {
+             std::string e = Expect(v, Value::String);
+             if (!e.empty()) return e;
+             if (v.text != "legacy" && v.text != "low" && v.text != "strict")
+                 return std::string("must be legacy, low or strict");
+             s.livox_mid360s.confidence_policy = v.text;
+             return std::string();
+         }},
 		{"livox_mid360s", "drop_low_confidence",
 		 [](const Value &v, S &s) {
 			 std::string e = Expect(v, Value::Boolean);

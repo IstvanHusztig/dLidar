@@ -79,7 +79,7 @@ void TestFullFile()
 					   "imu_data_port = 4\n"
 					   "log_data_port = 65535\n"
 					   "mount = \"-Y +X +Z\"\n"
-					   "drop_low_confidence = true\n"
+					   "drop_low_confidence = true\nconfidence_policy = \"strict\"\n"
 					   "imu_rate_hz = 200\n"
 					   "imu_accel_range_g = 16\n"
 					   "imu_gyro_range_dps = 62.5\n";
@@ -97,6 +97,7 @@ void TestFullFile()
 			  s.livox_mid360s.cmd_data_port == 1 && s.livox_mid360s.push_msg_port == 2 &&
 			  s.livox_mid360s.point_data_port == 3 && s.livox_mid360s.imu_data_port == 4 &&
 			  s.livox_mid360s.log_data_port == 65535 && s.livox_mid360s.drop_low_confidence &&
+              s.livox_mid360s.confidence_policy == "strict" &&
 			  s.livox_mid360s.imu_rate_hz == 200 && s.livox_mid360s.imu_accel_range_g == 16 &&
 			  s.livox_mid360s.imu_gyro_range_dps == 62.5,
 		  "[livox_mid360s]");
@@ -185,7 +186,8 @@ void TestUnknownAndBadValues()
 		{"[unitree_l2]\nmount = \"+X +X +Z\"\n", ":2:", "twice"},
 		{"[unitree_l2]\nmount = \"+X +Y -Z\"\n", ":2:", "not a rotation"},
 		{"[livox_mid360s]\nmount = \"Z Y X\"\n", ":2:", "three signed axes"},
-		{"[livox_mid360s]\ndrop_low_confidence = 1\n", ":2:", "true or false"},
+		{"[livox_mid360s]\nconfidence_policy = \"bad\"\n", ":2:", "legacy, low or strict"},
+        {"[livox_mid360s]\ndrop_low_confidence = 1\n", ":2:", "true or false"},
 		{"[livox_mid360s]\nhost_ip = \"\"\n", ":2:", "IPv4 address"},
 		{"[livox_mid360s]\nimu_rate_hz = 400\n", ":2:", "must be one of 50, 100, 200, 500"},
 		{"[button]\ngpio = 28\n", ":2:", "0 to 27"},
@@ -235,9 +237,10 @@ void TestFiles()
 
 	CHECK(Has(DefaultSettingsPath(), "/dlidar.toml"), "%s", DefaultSettingsPath().c_str());
 
-	// The project's dlidar.toml lists every key with its default.
+	// The project config enables low-confidence filtering on the dev board.
 	s = DefaultSettings();
 	CHECK(LoadSettings(DLIDAR_SOURCE_DIR "/dlidar.toml", true, s, error), "project dlidar.toml: %s", error.c_str());
+    CHECK(s.livox_mid360s.drop_low_confidence && s.livox_mid360s.confidence_policy == "low", "project filter enabled");
 	CHECK(s.gpio.button_gpio == kButtonGpio && s.gpio.led_gpio == kLedGpio &&
 			  s.gpio.pairing_button_gpio == kPairingButtonGpio && s.phone.ble == kBleEnabled,
 		  "project dlidar.toml: the GPIO and phone defaults");

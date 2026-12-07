@@ -43,6 +43,7 @@ struct LivoxMid360sSettings
 	unsigned short log_data_port = 0;
 	dlidar::AxisMap mount;
 	bool drop_low_confidence = false;
+	std::string confidence_policy = "legacy"; // legacy, low, strict; boolean gates filtering
 	int imu_rate_hz = 0;           // 50, 100, 200 or 500
 	int imu_accel_range_g = 0;     // 4, 8, 16 or 32
 	double imu_gyro_range_dps = 0; // 2000, 1000, 500, 250, 125, 62.5, 31.25 or 15.625

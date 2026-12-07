@@ -1,0 +1,60 @@
+#pragma once
+
+#include "application/ports/lidar_sensor.h"
+
+#include <functional>
+#include <memory>
+#include <utility>
+
+// Open hardware on the recording worker, never during service startup. Each
+// recording gets a fresh SDK connection, including after a failed start or a
+// sensor/network restart. Keep the stopped adapter until the next Prepare:
+// finalization still reads its buffered packet diagnostics after Stop().
+class DeferredSensor : public dlidar::LidarSensor
+{
+public:
+    using Open = std::function<std::unique_ptr<dlidar::LidarSensor>()>;
+    explicit DeferredSensor(Open open) : open_(std::move(open)) {}
+
+    bool Prepare(const dlidar::StopToken &stop) override
+    {
+        Stop();
+        sensor_.reset();
+        if (stop.StopRequested())
+            return true;
+        sensor_ = open_();
+        if (!sensor_)
+            return false;
+        stopped_ = false;
+        if (sensor_->Prepare(stop))
+            return true;
+        Stop();
+        sensor_.reset();
+        return false;
+    }
+
+    dlidar::SensorInfo Info() override { return sensor_->Info(); }
+    dlidar::Polled Poll() override { return sensor_->Poll(); }
+    void TakeImu(std::vector<dlidar::ImuReading> &out) override { sensor_->TakeImu(out); }
+    const dlidar::PointPacketInfo &Points() const override { return sensor_->Points(); }
+    void ConvertPoints(int64_t zero_ns, const dlidar::PointFilter &filter,
+                       std::vector<dlidar::PointRecord> &out) override
+    {
+        sensor_->ConvertPoints(zero_ns, filter, out);
+    }
+    std::optional<float> LensDirtiness() override { return sensor_->LensDirtiness(); }
+    dlidar::PacketDiagnostics *Diagnostics() override { return sensor_->Diagnostics(); }
+    void Stop() override
+    {
+        if (sensor_ && !stopped_)
+        {
+            stopped_ = true;
+            sensor_->Stop();
+        }
+    }
+
+private:
+    Open open_;
+    std::unique_ptr<dlidar::LidarSensor> sensor_;
+    bool stopped_ = true;
+};

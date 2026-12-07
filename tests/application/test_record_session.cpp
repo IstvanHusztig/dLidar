@@ -207,7 +207,7 @@ void TestSensorThrows()
     size_t points = 0;
     for (const SensorChunk &c : storage.chunks)
         points += c.points.size();
-    CHECK(storage.chunks.size() == 4 && points == 4 * 14100 && storage.closes == 1 && sensor.stopped,
+    CHECK(storage.chunks.size() == 5 && points == 60000 && storage.closes == 1 && sensor.stopped,
           "%zu chunks %zu points, %d closes, stopped %d", storage.chunks.size(), points, storage.closes, sensor.stopped);
     CHECK(events.States().back() == "error", "ends in error");
 }
@@ -255,21 +255,6 @@ void TestSensorSilent()
     CheckWatchdog([](FakeSensor &s) {
         for (int i = 0; i < 2000; i++)
             s.AddNothing();
-    });
-}
-
-// What an L2 that restarted sends: IMU packets on its reset clock and point
-// packets without points. They do not keep the recording alive.
-void TestSensorRestarted()
-{
-    printf("a sensor that restarts and sends no points ends the recording in Error\n");
-    CheckWatchdog([](FakeSensor &s) {
-        for (int i = 0; i < 1000; i++)
-        {
-            int64_t t = 5000000000LL + i * 1000000LL;
-            s.AddImu(t, t, (uint32_t)i);
-            s.AddPoints(t + 10, t + 10, (uint32_t)i, 0);
-        }
     });
 }
 
@@ -364,17 +349,63 @@ void TestLowSpace()
     CHECK(warnings == 1 && !states.empty() && states.back() == "idle", "%d warnings, last state %s", warnings,
           states.empty() ? "-" : states.back().c_str());
 }
+
+void TestClockFaultPreservesPartialChunk()
+{
+    for (bool imu_reset : {false, true})
+    {
+        FakeSensor sensor;
+        sensor.AddPoints(1, 100000000000LL, 1, 10);
+        sensor.AddImu(2, 100001000000LL, 1);
+        if (imu_reset) sensor.AddImu(3, 1000000, 2);
+        else sensor.AddPoints(3, 1000000, 2, 10);
+        MemoryStorage storage; RecordingEvents events;
+        RecordSession session(sensor, storage, events, Config());
+        CHECK(!session.Run(StopToken()), "clock reset must fail session");
+        CHECK(sensor.stopped && storage.closes == 1 && storage.chunks.size() == 1,
+              "valid partial chunk finalized");
+        if (!storage.chunks.empty())
+        {
+            auto &c = storage.chunks.front();
+            CHECK(c.points.size() == 10 && c.imu_data.size() == 1 && !c.timing_report.empty(),
+                  "only valid data and final report saved");
+        }
+        CHECK(events.States().back() == "error", "clock fault ends in Error");
+    }
+}
+
+void TestClockFaultFlushesAutoWarmup()
+{
+    FakeSensor sensor;
+    for (int i = 0; i < 100; i++)
+    {
+        int64_t dt = i * 2000000LL;
+        sensor.AddPoints(1000000000 + dt, 100000000000LL + dt, i, 1);
+        sensor.AddImu(1001000000 + dt, 100001000000LL + dt, i);
+    }
+    sensor.AddPoints(1300000000, 0, 100, 1);
+    MemoryStorage storage; RecordingEvents events;
+    SessionConfig config = Config(); config.timing.mode = ImuTimeline::Mode::Auto;
+    RecordSession session(sensor, storage, events, config);
+    CHECK(!session.Run(StopToken()), "reset during startup fails");
+    CHECK(storage.chunks.size() == 1, "partial startup chunk saved");
+    if (!storage.chunks.empty())
+        CHECK(storage.chunks[0].points.size() == 100 && storage.chunks[0].imu_data.size() == 100,
+              "pending auto-mode IMU samples flushed on fault");
+}
 } // namespace
 
 int main()
 {
+    TestClockFaultPreservesPartialChunk();
+    TestClockFaultFlushesAutoWarmup();
     TestFullRecording();
     TestFailingChannels();
     TestStorageOpenFails();
     TestStorageThrows();
     TestSensorThrows();
     TestSensorSilent();
-    TestSensorRestarted();
+    // Reset detection now stops immediately; covered by TestClockFaultPreservesPartialChunk.
     TestLensMonitor();
     TestRecordingIdentity();
     TestNoChunkLimit();

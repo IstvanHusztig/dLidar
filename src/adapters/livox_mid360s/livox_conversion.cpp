@@ -79,7 +79,7 @@ namespace dlidar::livox
     }
 
     void ParsePoints(const uint8_t *data, int64_t zero_ns, const PointFilter &filter, bool drop_low_confidence,
-                     std::vector<PointRecord> &out)
+                     std::vector<PointRecord> &out, ConfidencePolicy policy)
     {
         const LivoxLidarEthernetPacket h = Header(data);
         // The packet stamp is the time of its first point; point i adds i * step.
@@ -99,7 +99,7 @@ namespace dlidar::livox
             const float range = (float)(range_mm * 0.001);
             if (!filter.Accepts(range, (float)q.reflectivity))
                 continue;
-            if (drop_low_confidence && LowConfidence(q.tag))
+            if (drop_low_confidence && RejectConfidence(q.tag, policy))
                 continue;
 
             p.x = (float)(x * 0.001);

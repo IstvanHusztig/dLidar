@@ -685,10 +685,37 @@ void TestNoDiagnostics()
     CHECK(fs::exists(JoinPath(dir, LazName(2))) && !fs::exists(JoinPath(dir, PacketStateName(2))), "recovered without packetstate");
     fs::remove_all(dir);
 }
+void TestEmptyPointCloud()
+{
+    std::string dir = MakeTempDir();
+    FileRecordingStorage storage(dir, kRecordingProfile, {kRecordingProfile});
+    CHECK(storage.Open(), "empty capture opens");
+    SensorChunk chunk;
+    chunk.imu_data.push_back(Imu(1));
+    storage.Append(chunk);
+    CHECK(storage.Close(), "all-filtered recording finalizes");
+    laszip_POINTER reader = nullptr;
+    laszip_create(&reader);
+    laszip_BOOL compressed;
+    int opened = laszip_open_reader(reader, JoinPath(dir, LazName(1)).c_str(), &compressed);
+    CHECK(!opened, "empty LAZ readable");
+    if (!opened)
+    {
+        laszip_header *header = nullptr;
+        laszip_get_header_pointer(reader, &header);
+        CHECK(header->number_of_point_records == 0 && header->min_x == 0 && header->max_x == 0 &&
+                  header->min_y == 0 && header->max_y == 0 && header->min_z == 0 && header->max_z == 0,
+              "empty bounds must be zero, not extrema from an uninitialized scan");
+        laszip_close_reader(reader);
+    }
+    laszip_destroy(reader);
+    fs::remove_all(dir);
+}
 } // namespace
 
 int main()
 {
+    TestEmptyPointCloud();
     TestRowFormatUnchanged();
     TestKilledMidWrite();
     TestCrashTruncatesCsv();

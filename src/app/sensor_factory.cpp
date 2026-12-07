@@ -70,7 +70,9 @@ std::unique_ptr<dlidar::LidarSensor> OpenSensor(const DeviceSettings &settings)
 		std::unique_ptr<dlidar::livox::LiveLivoxSource> source = dlidar::livox::LiveLivoxSource::Open(livox);
 		if (!source)
 			return nullptr;
-		return std::make_unique<dlidar::LivoxMid360sSensor>(std::move(source), s.drop_low_confidence);
+		return std::make_unique<dlidar::LivoxMid360sSensor>(std::move(source), s.drop_low_confidence,
+            s.confidence_policy == "low" ? dlidar::livox::ConfidencePolicy::Low :
+            s.confidence_policy == "strict" ? dlidar::livox::ConfidencePolicy::Strict : dlidar::livox::ConfidencePolicy::Legacy);
 	}
 	default:
 		std::cerr << "The sensor " << SensorKindName(settings.sensor) << " is not supported by this build." << std::endl;

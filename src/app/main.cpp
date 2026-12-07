@@ -20,6 +20,7 @@
 #include "adapters/phone/socket_transport.h"
 #include "adapters/storage/file_recording_storage.h"
 #include "app/button_commands.h"
+#include "app/deferred_sensor.h"
 #include "app/pairing_button_commands.h"
 #include "app/power.h"
 #include "app/sensor_factory.h"
@@ -167,9 +168,10 @@ int main(int argc, char *argv[])
 	if (!led_line)
 		std::cerr << "WARNING: no status LED on GPIO " << settings.gpio.led_gpio << " ([led] gpio): " << error << std::endl;
 
-	std::unique_ptr<dlidar::LidarSensor> sensor = OpenSensor(settings);
-	if (!sensor)
-		exit(-1);
+	// The phone link and buttons must work even with the sensor unplugged.
+	// Open the SDK on each recording's Prepare, where a failure becomes an
+	// Error state and the next start retries with the current network.
+	auto sensor = std::make_unique<DeferredSensor>([settings] { return OpenSensor(settings); });
 
 	// Output channels: the console, the status LED (own thread, never delays
 	// a recording), and below the phone link (hub.AddAsync).

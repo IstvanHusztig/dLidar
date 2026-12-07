@@ -187,3 +187,18 @@ No core change is needed; `tests/application/fake_sensor.h` is a minimal example
 - `LidarSensor` has no IMU-clock capability yet. A sensor whose IMU is on another clock relies on the auto mode's fallback.
 - Removing or listing saved Wi-Fi networks (`wifi.forget`), and a live stream of new log lines. Today it serves protocol v1 (status, info, start, stop, Wi-Fi setup, the log) over the local socket and Bluetooth LE; any bonded phone may command (no per-phone allow-list).
 - The signal stop flag stays set once raised, so it ends every later recording too. Right for both modes: a signal ends the service.
+
+### Capture integrity and confidence filtering (2026-11-13)
+
+CaptureTiming has an explicit initialized flag for zero timestamps. Duplicate
+or reordered point packets up to 50 ms old stay in packet diagnostics but do not
+append points. Larger backward point-clock jumps stop capture; backward IMU
+jumps over 50 ms stop it when sensor timing is active. Host fallback policy and
+normal timestamps are unchanged. This guard does not detect every forward
+clock discontinuity or sub-50-ms reset.
+
+RecordSession catches capture faults before normal finalization, preserving the
+valid partial chunk and pending IMU and ending in Error. ChunkAssembler also
+cuts at 2048 packets to bound buffers when all points are filtered. Livox rejects
+nonfinite IMU readings before handing them to the core. Confidence policies and
+raw tag diagnostics belong to the Livox adapter; the core has no tag knowledge.

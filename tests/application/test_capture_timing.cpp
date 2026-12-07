@@ -145,10 +145,46 @@ void TestChunkBoundary()
     CHECK(c.packet_state_rows.empty(), "no diagnostics from a sensor without them");
     CHECK(!as.ChunkReady(), "next chunk starts empty");
 }
+
+void TestZeroStampAndReordering()
+{
+    FakeSensor s;
+    CaptureTiming timing(s, SensorMode(), AxisMap{}, kFilter);
+    std::vector<PointRecord> pts; std::vector<ImuSample> imu;
+    s.AddPoints(1, 0, 0, 1);
+    s.AddPoints(2, 2000000, 2, 1);
+    s.AddPoints(3, 1000000, 1, 1); // late
+    s.AddPoints(4, 2000000, 2, 1); // duplicate
+    s.AddImu(5, 2500000, 1);
+    Feed(s, timing, pts, imu);
+    CHECK(timing.ZeroNs() == 0 && pts.size() == 2 && pts.back().time == 0.002,
+          "zero origin stays fixed; stale points not emitted");
+    CHECK(imu.size() == 1 && imu[0].LidarTimestamp == 2500000, "IMU uses same zero");
+    std::vector<PacketTiming> log; timing.TakePacketLog(log);
+    CHECK(log.size() == 5, "late/duplicate packets remain logged");
+}
+
+void TestFullyFilteredChunks()
+{
+    FakeSensor s;
+    ChunkAssembler as(s, SensorMode(), RecordingInfo{}, AxisMap{}, kFilter);
+    for (int i = 0; i < ChunkAssembler::kMaxPacketsPerChunk; i++)
+    {
+        s.AddPoints(i, kS0 + i * 1000000LL, i, 96, 0); // intensity below threshold
+        as.OnPacket(s.Poll());
+    }
+    CHECK(as.ChunkReady(), "all-filtered input still cuts bounded chunks");
+    auto chunk = as.TakeChunk();
+    CHECK(chunk.points.empty() && chunk.packets.size() == ChunkAssembler::kMaxPacketsPerChunk,
+          "empty geometry, full packet diagnostics");
+    CHECK(!as.ChunkReady(), "packet counter resets");
+}
 } // namespace
 
 int main()
 {
+    TestZeroStampAndReordering();
+    TestFullyFilteredChunks();
     TestZeroRule();
     TestPacketOrder();
     TestMountUnitsFilter();

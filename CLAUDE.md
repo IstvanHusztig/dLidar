@@ -56,3 +56,14 @@ Clean Architecture; read `docs/architecture.md` first (layers, ports, data flow,
 - `docs/manual.html`: the dLidar manual, for readers new to dLidar: what a recording does step by step, the files, failure handling, and how the functionality spreads across the layers. Keep it in step with `docs/architecture.md`.
 - `docs/livox_mid360s.md`: the Mid-360S: specs, how dLidar reads it, frames and IMU position, network, bring-up checklist.
 - `docs/unitree_l2_slam_tuning.md`: L2 hardware specs, the SLAM tuning targets, and how dLidar's output units, frames and timestamps match the SLAM config.
+
+## Capture integrity and Livox confidence filtering
+
+See `openspec/changes/capture-integrity-livox-filter/` and the updates in
+`docs/livox_mid360s.md`, `docs/recording-format.md`, and `docs/architecture.md`.
+The shipped config enables `drop_low_confidence = true`, `confidence_policy = "low"`.
+Old configs without a policy keep `legacy` semantics. Livox packetstate gains
+appended counts and raw tags; LAZ/CSV layouts stay unchanged. Compare normal
+unfiltered LAZ/CSV against the base; additive diagnostics intentionally differ.
+Do not apply the suspected gyro bias as a capture correction or claim the 0003
+NDT bend is fixed without dMapper replay validation.

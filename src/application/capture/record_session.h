@@ -84,7 +84,10 @@ namespace dlidar
                     writer = std::thread([this] { WriterLoop(); });
                     recorded = true;
                     Publish(DeviceState::Recording);
-                    Capture(stop);
+                    // A sensor/timing fault must still flush valid buffered samples.
+                    try { Capture(stop); }
+                    catch (const std::exception &e) { failure = e.what(); }
+                    catch (...) { failure = "unknown exception"; }
                 }
 
                 if (sensor_ok)

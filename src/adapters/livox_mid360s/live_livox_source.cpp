@@ -105,7 +105,6 @@ namespace dlidar::livox
             if (!f)
             {
                 std::cerr << "Cannot write the Livox SDK configuration " << source->config_path_ << std::endl;
-                g_open = false;
                 return nullptr;
             }
         }
@@ -118,10 +117,9 @@ namespace dlidar::livox
             std::cerr << "Livox SDK initialization failed (host " << config.host_ip
                       << "); is that address on one of this computer's interfaces?" << std::endl;
             LivoxLidarSdkUninit();
-            unlink(source->config_path_.c_str());
-            g_open = false;
             return nullptr;
         }
+        source->sdk_initialized_ = true;
         SetLivoxLidarPointCloudCallBack(&LiveLivoxSource::OnPacket, source.get());
         SetLivoxLidarImuDataCallback(&LiveLivoxSource::OnPacket, source.get());
         SetLivoxLidarInfoChangeCallback(&LiveLivoxSource::OnInfoChange, source.get());
@@ -135,7 +133,8 @@ namespace dlidar::livox
     {
         // No callback runs after Uninit, so the pool and the pending answers
         // can go now.
-        LivoxLidarSdkUninit();
+        if (sdk_initialized_)
+            LivoxLidarSdkUninit();
         unlink(config_path_.c_str());
         g_open = false;
     }

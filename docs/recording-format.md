@@ -173,3 +173,31 @@ The change was verified by replaying the same packets through the previous code 
 - On the extra bytes and the sidecar: `|xyz| − range` stayed within the axis offsets, `sample_index` was within 0..299, and `range` equalled `range_scale·(raw_range+range_bias)` exactly. `packet_seq` and `gps_time` matched the sidecar row of every point. The sidecar had one row per point packet of `packetsNNNN.bin`, and its seq gaps matched the packet log.
 
 To repeat the format 1 check, run `tools/compare_recording_formats.sh [OLD_REV] [PACKETS_BIN] [SECONDS] [OUT_DIR]`. It builds the frozen `tools/replay_capture_format1.cpp` against `OLD_REV`'s `include/` and uses the working tree's `bin/replay_capture`, replays the packet log through both, and runs `tools/verify_recording_format.py OLD_DIR NEW_DIR`, which needs `laspy[lazrs]` and numpy. `bin/replay_capture` alone writes one replayed recording. For later format changes, compare the working tree with a revision of the current layout: `tools/golden_replay.sh REV PACKETS SECONDS OUT_DIR`, then `tools/verify_recording_format.py OUT_DIR/base/rec OUT_DIR/new/rec`.
+
+## Livox confidence diagnostics extension (2026-11-13)
+
+Format 3 LAZ/CSV layouts remain unchanged. The Livox packetstate TSV retains
+its original nine columns and appends, in order: `rejected_confidence`,
+`low_glue`, `low_dust`, `low_other`, `medium_glue`, `medium_dust`, `medium_other`,
+`header_reserved_hex`, `tags_hex`. Read TSV columns by their header names.
+`low_confidence` keeps its historical glue/dust union meaning. Category counts
+can overlap; `rejected_confidence` is the union rejected by the active confidence
+policy **before** range/intensity filtering, not the total discarded-point count.
+Counts and tags describe the unfiltered Cartesian-high packet. Other point
+types have zero counts and `tags_hex` is `-` (as for an empty packet).
+
+`tags_hex` contains two lowercase hexadecimal characters per original sample.
+Use `sample_index` to index it; pair packet sequence with packet timestamp to
+avoid ambiguity when counters wrap. `header_reserved_hex` preserves all twelve
+SDK reserved bytes (24 hex digits). `timingNNNN.json` adds
+`point_confidence_filter`: `off`, `legacy`, `low`, or `strict` for Livox.
+
+The dMapper LAZ and IMU CSV readers need no schema change. With filtering on,
+LAZ contains fewer points; surviving coordinates, times, indices, and IMU data
+are unchanged. External TSV readers requiring exactly nine columns must accept
+the appended columns. The dMapper private checkout was unavailable for direct
+integration testing. To reproduce filtering variants, record a baseline with
+filtering off; discarded coordinates cannot be recovered from tags.
+
+A recording with no retained points writes an empty LAZ with zero coordinate
+bounds; IMU and packet diagnostics are still finalized.
