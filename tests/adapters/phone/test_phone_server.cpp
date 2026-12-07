@@ -693,6 +693,47 @@ void TestLogGet()
 }
 } // namespace
 
+// system.shutdown: only with power control; accepted at once, a second
+// request while one is under way is not.
+void TestShutdown()
+{
+    printf("system.shutdown: hello, answer, second request, log lines\n");
+    {
+        Rig plain;
+        FakeConnection c;
+        plain.server.OnOpen(c);
+        std::vector<std::string> cmds = Ask(plain.server, c, 1, "hello")["result"]["commands"];
+        CHECK(std::count(cmds.begin(), cmds.end(), "system.shutdown") == 0, "not listed without power control");
+        CHECK(Ask(plain.server, c, 2, "system.shutdown")["error"]["code"] == "unknown_command", "unknown");
+    }
+    struct FakePower : PowerControl
+    {
+        int requests = 0;
+        bool RequestShutdown() override { return ++requests == 1; }
+    };
+    Rig r;
+    FakePower power;
+    DeviceApi api{r.control, &r.space, DeviceInfo{"v1", "unitree_l2", "unitree_l2", 3}, &power};
+    PhoneServer server{api, r.mailbox, r.clock};
+    FakeConnection c;
+    server.OnOpen(c);
+    std::ostringstream out;
+    std::streambuf *old = std::cout.rdbuf(out.rdbuf());
+    std::vector<std::string> cmds = Ask(server, c, 1, "hello")["result"]["commands"];
+    CHECK(std::count(cmds.begin(), cmds.end(), "system.shutdown") == 1, "hello lists it");
+    r.control.status.state = DeviceState::Recording;
+    Json j = Ask(server, c, 5, "system.shutdown");
+    CHECK(j.dump() == "{\"id\":5,\"ok\":true,\"result\":{\"accepted\":true}}", "answer: %s", j.dump().c_str());
+    j = Ask(server, c, 6, "system.shutdown");
+    CHECK(j["ok"] == true && j["result"]["accepted"] == false && power.requests == 2, "second: %s", j.dump().c_str());
+    j = Ask(server, c, 7, "system.shutdown", "{\"delay\":1}");
+    CHECK(j["ok"] == false && j["error"]["code"] == "bad_request" && power.requests == 2, "argument rejected");
+    std::cout.rdbuf(old);
+    std::string l = out.str();
+    CHECK(l.find("phone: shutdown, saving any recording and powering down\n") != std::string::npos, "log: shutdown");
+    CHECK(l.find("phone: shutdown ignored, one is already under way\n") != std::string::npos, "log: ignored");
+}
+
 int main()
 {
     TestLogGet();
@@ -704,5 +745,6 @@ int main()
     TestMailboxOverflow();
     TestStatusAndRequests();
     TestRecordingCommands();
+    TestShutdown();
     return FinishTests("phone_server");
 }

@@ -23,6 +23,7 @@
 #include "app/deferred_sensor.h"
 #include "app/pairing_button_commands.h"
 #include "app/power.h"
+#include "app/power_down.h"
 #include "app/sensor_factory.h"
 #include "app/settings.h"
 #include "app/signals.h"
@@ -199,8 +200,11 @@ int main(int argc, char *argv[])
 	{
 		// Input channels: SIGINT/SIGTERM/SIGHUP (the stop flag, which also
 		// ends a running recording), the push button, and the phone link's
-		// recording.start / recording.stop (through DeviceApi).
+		// recording.start / recording.stop / system.shutdown (through DeviceApi).
 		dlidar::ScannerController controller(*sensor, storage, hub, config, &StopRequested());
+		// The phone's system.shutdown: save any recording, then power down,
+		// like the button's long press, in the background.
+		PowerDown power_down(controller, PowerOff);
 
 		// The phone link: its own thread, the local socket and Bluetooth LE
 		// ([phone] ble, name); an input (start, stop, Wi-Fi) and an output channel
@@ -208,7 +212,8 @@ int main(int argc, char *argv[])
 		// SIGUSR1 or SIGUSR2 (forget first). A problem only warns.
 		dlidar::DeviceApi api(controller, &storage,
 							  {DLIDAR_VERSION, SensorKindName(settings.sensor), ProfileFor(settings).sensor_model,
-							   dlidar::kRecordingFormatVersion, ShortHostname()});
+							   dlidar::kRecordingFormatVersion, ShortHostname()},
+							  &power_down);
 		// Wi-Fi setup from the phone (wifi.connect, wifi.status): NetworkManager
 		// through nmcli on its own thread. Without NetworkManager, wifi.status
 		// says unavailable and a join fails with the reason. Stopped before the

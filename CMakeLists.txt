@@ -188,6 +188,11 @@ set_target_properties(test_button_commands PROPERTIES RUNTIME_OUTPUT_DIRECTORY $
 target_link_libraries(test_button_commands dlidar_app)
 add_test(NAME button_commands COMMAND test_button_commands)
 
+add_executable(test_power_down tests/app/test_power_down.cpp)
+set_target_properties(test_power_down PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
+target_link_libraries(test_power_down dlidar_app)
+add_test(NAME power_down COMMAND test_power_down)
+
 add_executable(test_pairing_button_commands tests/app/test_pairing_button_commands.cpp)
 set_target_properties(test_pairing_button_commands PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
 target_link_libraries(test_pairing_button_commands dlidar_app)

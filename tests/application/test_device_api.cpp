@@ -262,6 +262,29 @@ void TestCommandsWithController()
 }
 } // namespace
 
+
+// Shutdown is forwarded to the power control; without one it is not offered.
+void TestShutdown()
+{
+    printf("shutdown through PowerControl\n");
+    struct FakePower : PowerControl
+    {
+        int requests = 0;
+        bool RequestShutdown() override { return ++requests == 1; }
+    };
+    FakeSensor sensor;
+    MemoryStorage storage;
+    RecordingEvents events;
+    ScannerController c(sensor, storage, events, Config());
+    DeviceApi none(c, nullptr, Info());
+    CHECK(!none.CanShutdown() && !none.Shutdown(), "no power control");
+    FakePower power;
+    DeviceApi api(c, nullptr, Info(), &power);
+    CHECK(api.CanShutdown(), "can shut down");
+    CHECK(api.Shutdown() && power.requests == 1, "first request accepted");
+    CHECK(!api.Shutdown() && power.requests == 2, "second request refused by the power control");
+}
+
 int main()
 {
     TestIdle();
@@ -270,5 +293,6 @@ int main()
     TestCommandsPerState();
     TestCommandsWithController();
     TestInfo();
+    TestShutdown();
     return FinishTests("device_api");
 }

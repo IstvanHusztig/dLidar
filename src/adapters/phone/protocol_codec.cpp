@@ -228,6 +228,13 @@ namespace dlidar::phone
         return Line(Response(id, std::move(r)));
     }
 
+    std::string EncodeShutdownResult(int64_t id, bool accepted)
+    {
+        Json r;
+        r["accepted"] = accepted;
+        return Line(Response(id, std::move(r)));
+    }
+
     std::string EncodeInfo(int64_t id, const DeviceInfo &info)
     {
         Json r;

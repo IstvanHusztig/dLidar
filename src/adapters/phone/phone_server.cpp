@@ -39,6 +39,8 @@ namespace dlidar::phone
         AddCommand("info.get", {}, [this](Connection &, const Request &r) { return EncodeInfo(r.id, api_.Info()); });
         AddCommand("recording.start", {}, [this](Connection &c, const Request &r) { return RecordingCommand(c, r, true); });
         AddCommand("recording.stop", {}, [this](Connection &c, const Request &r) { return RecordingCommand(c, r, false); });
+        if (api_.CanShutdown())
+            AddCommand("system.shutdown", {}, [this](Connection &c, const Request &r) { return Shutdown(c, r); });
         if (wifi_ && post_)
         {
             AddCommand("wifi.connect", {"ssid", "security", "psk"},
@@ -157,6 +159,18 @@ namespace dlidar::phone
         else
             std::cout << c.Kind() << ": " << what << " ignored, " << StateName(res.state_seen) << std::endl;
         return EncodeCommandResult(r.id, res.accepted, res.state_seen);
+    }
+
+    // system.shutdown (openspec phone-shutdown): accepted at once; any
+    // recording is saved first and the power-off follows in the background.
+    std::string PhoneServer::Shutdown(Connection &c, const Request &r)
+    {
+        bool accepted = api_.Shutdown();
+        if (accepted)
+            std::cout << c.Kind() << ": shutdown, saving any recording and powering down" << std::endl;
+        else
+            std::cout << c.Kind() << ": shutdown ignored, one is already under way" << std::endl;
+        return EncodeShutdownResult(r.id, accepted);
     }
 
     void PhoneServer::AddCommand(const std::string &name, std::vector<std::string> args,

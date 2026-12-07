@@ -114,6 +114,7 @@ namespace dlidar::phone
 
         void AddCommand(const std::string &name, std::vector<std::string> args,
                         std::function<std::string(Connection &, const Request &)> run);
+        std::string Shutdown(Connection &c, const Request &r);
         std::string RecordingCommand(Connection &c, const Request &r, bool start);
         std::string WifiConnect(Connection &c, const Request &r);
         std::string LogGet(const Request &r);

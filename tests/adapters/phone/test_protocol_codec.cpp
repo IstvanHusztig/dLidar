@@ -275,8 +275,9 @@ void TestDocumentExamples()
 
     static const std::vector<std::string> wifi{"ssid", "psk", "security"}, log{"before", "limit", "level"};
     auto args = [](const std::string &cmd) -> const std::vector<std::string> * {
-        return cmd == "wifi.connect"  ? &wifi
-               : cmd == "wifi.status" ? &kNoArgs
+        return cmd == "wifi.connect"      ? &wifi
+               : cmd == "wifi.status"     ? &kNoArgs
+               : cmd == "system.shutdown" ? &kNoArgs
                : cmd == "log.get"     ? &log
                                       : Args(cmd);
     };
@@ -293,10 +294,11 @@ void TestDocumentExamples()
     CHECK(!DecodeRequest("this is not JSON", args, r, e) && replies.count(EncodeError(e)), "not JSON example");
     CHECK(replies.count(EncodeHello(1,
                                     {"hello", "status.get", "info.get", "recording.start", "recording.stop",
-                                     "wifi.connect", "wifi.status", "log.get"},
+                                     "system.shutdown", "wifi.connect", "wifi.status", "log.get"},
                                     {"state", "warning", "progress", "summary"})),
           "hello example");
     CHECK(replies.count(EncodeCommandResult(5, true, DeviceState::Idle)), "recording.start example");
+    CHECK(replies.count(EncodeShutdownResult(9, true)), "system.shutdown example");
     CHECK(replies.count(EncodeCommandResult(6, false, DeviceState::Recording)), "start ignored example");
     CHECK(replies.count(EncodeCommandResult(7, true, DeviceState::Recording)), "recording.stop example");
     CHECK(replies.count(EncodeCommandResult(8, false, DeviceState::Idle)), "stop ignored example");

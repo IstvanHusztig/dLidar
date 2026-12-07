@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application/ports/device_control.h"
+#include "application/ports/power_control.h"
 #include "application/ports/storage_space.h"
 
 #include <cstdint>
@@ -42,9 +43,10 @@ namespace dlidar
     class DeviceApi
     {
     public:
-        // `space` may be null (free space unknown).
-        DeviceApi(DeviceControl &control, const StorageSpace *space, DeviceInfo info)
-            : control_(control), space_(space), info_(std::move(info)) {}
+        // `space` may be null (free space unknown), `power` too (the device
+        // cannot be powered off remotely).
+        DeviceApi(DeviceControl &control, const StorageSpace *space, DeviceInfo info, PowerControl *power = nullptr)
+            : control_(control), space_(space), info_(std::move(info)), power_(power) {}
 
         StatusView Status() const
         {
@@ -81,9 +83,18 @@ namespace dlidar
             return r;
         }
 
+        // The device can be powered off remotely.
+        bool CanShutdown() const { return power_ != nullptr; }
+
+        // Saves any recording, then powers the device off (in the
+        // background). False while a shutdown is already under way, or
+        // without power control.
+        bool Shutdown() const { return power_ && power_->RequestShutdown(); }
+
     private:
         DeviceControl &control_;
         const StorageSpace *space_;
         DeviceInfo info_;
+        PowerControl *power_;
     };
 }

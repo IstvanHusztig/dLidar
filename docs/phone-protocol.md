@@ -48,7 +48,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 → {"v":1,"id":6,"cmd":"hello"}
 ← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":3,"protocol":1}}
 ← {"id":null,"ok":false,"error":{"code":"bad_request","message":"not valid JSON"}}
-← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","wifi.connect","wifi.status","log.get"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ## Events and gaps
@@ -88,7 +88,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 
 ```
 → {"v":1,"id":1,"cmd":"hello"}
-← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","wifi.connect","wifi.status","log.get"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ### `status.get`
@@ -164,6 +164,24 @@ Stops the running recording, as a short press of the record button does in `prep
 ```
 
 Every client may send both commands: the bonded phone over BLE and a local socket client. They are handled one at a time with the record button, so a stop from the phone and a button press at the same moment save the recording once. dLidar prints one line per command (`phone: start`, `local client: stop ignored, idle`).
+
+### `system.shutdown`
+
+Powers the scanner off, as holding the record button for 5 s does. No arguments. Listed in `hello` only when the scanner can power off (the device; not in tests or tools without power control); otherwise it is an `unknown_command`.
+
+A recording that is `preparing`, `recording` or `finalizing` is not refused: it is stopped (a start-up abandoned) and saved completely first, and its `state` events (`finalizing`, `idle`) are still sent. The power-off follows at least 2 s after the answer, so the answer leaves over BLE before the link goes down; with a long save, it follows once the recording is saved. No event follows for the shutdown itself; the link simply ends.
+
+| Answer | When |
+|---|---|
+| `accepted:true` | the shutdown starts |
+| `accepted:false` | a shutdown is already under way; nothing new starts |
+
+```
+→ {"v":1,"id":9,"cmd":"system.shutdown"}
+← {"id":9,"ok":true,"result":{"accepted":true}}
+```
+
+When the system refuses the power-off (the polkit rule `systemd/50-dlidar-poweroff.rules` is not installed), dLidar prints a warning to its log (`log.get`) and keeps running, and a later `system.shutdown` is accepted again. dLidar prints `phone: shutdown, saving any recording and powering down`. Once the Pi has halted, its status LED is off and the Pi's own green activity LED stops flashing; then the power can be cut.
 
 ### `wifi.connect`
 
@@ -289,7 +307,7 @@ A whole recording, as a connected client sees it:
 
 ## Results that come later
 
-Used by `wifi.connect`. `recording.start` and `recording.stop` are not of this kind: their answer is final, and the `state` events show what follows. A command whose result takes time answers `{"accepted":true}` at once; the result comes later as event `result`, with `op` (that request's id) at the top level and `ok` plus `result` or `error` as in a response, and no `data`. It goes only to the connection that sent the request and is never left out; if that connection is lost first, the result is lost, and the command's status query gives the outcome.
+Used by `wifi.connect`. `recording.start`, `recording.stop` and `system.shutdown` are not of this kind: their answer is final, and the `state` events show what follows. A command whose result takes time answers `{"accepted":true}` at once; the result comes later as event `result`, with `op` (that request's id) at the top level and `ok` plus `result` or `error` as in a response, and no `data`. It goes only to the connection that sent the request and is never left out; if that connection is lost first, the result is lost, and the command's status query gives the outcome.
 
 ```
 → {"v":1,"id":12,"cmd":"wifi.connect","args":{"ssid":"Home","psk":"secret123","security":"wpa2-psk"}}

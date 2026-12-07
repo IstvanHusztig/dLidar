@@ -66,6 +66,8 @@ namespace dlidar::phone
     // recording.start / recording.stop: {"accepted":…,"state":…} (busy is an
     // error, EncodeError with kBusy).
     std::string EncodeCommandResult(int64_t id, bool accepted, DeviceState state_seen);
+    // system.shutdown: {"accepted":…} (openspec phone-shutdown).
+    std::string EncodeShutdownResult(int64_t id, bool accepted);
 
     // Events: `dropped` > 0 adds "dropped".
     std::string EncodeStateEvent(uint64_t seq, uint64_t dropped, const DeviceStatus &status);
