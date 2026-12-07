@@ -3,6 +3,7 @@
 #include "application/ports/device_events.h"
 #include "application/ports/log_reader.h"
 #include "application/remote/device_api.h"
+#include "application/remote/scans.h"
 #include "application/remote/wifi_setup.h"
 
 #include <chrono>
@@ -31,6 +32,8 @@ namespace dlidar::phone
     extern const char *const kTooManyClients;
     extern const char *const kBusy; // not now: the last recording is being saved
     extern const char *const kUnavailable; // log.get: the log cannot be read
+    extern const char *const kNotFound; // scans.rename / scans.delete: no such folder
+    extern const char *const kExists;   // scans.rename: the new name is taken
 
     struct Request
     {
@@ -116,4 +119,17 @@ namespace dlidar::phone
     // kMaxMessageBytes; when it stops early, `more` is the cursor of the last
     // entry kept.
     std::string EncodeLogPage(int64_t id, const LogPage &page);
+
+    // scans.list (openspec phone-scans): `before` a string, `limit` an
+    // integer 1..Scans::kMaxLimit (default Scans::kDefaultLimit).
+    bool DecodeScansListArgs(const Request &request, ScanQuery &query, std::string &message);
+    // scans.rename / scans.delete: the string arguments `names` (all required).
+    bool DecodeStringArgs(const Request &request, const std::vector<std::string> &names,
+                          std::vector<std::string> &values, std::string &message);
+    // {"scans":[{"name","modified","bytes","recording"}],"more"}: the most
+    // entries that fit kMaxMessageBytes; when it stops early, `more` is the
+    // cursor of the last entry sent. `active`: the folder being recorded.
+    std::string EncodeScanPage(int64_t id, const ScanPage &page, const std::optional<std::string> &active);
+    // A command that has nothing to report: {"id":N,"ok":true,"result":{}}.
+    std::string EncodeEmptyResult(int64_t id);
 }

@@ -48,7 +48,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 → {"v":1,"id":6,"cmd":"hello"}
 ← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":3,"protocol":1}}
 ← {"id":null,"ok":false,"error":{"code":"bad_request","message":"not valid JSON"}}
-← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ## Events and gaps
@@ -65,8 +65,10 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 | `bad_request` | not JSON, not an object, `v`/`id`/`cmd` missing or of the wrong type or range, `args` not an object, an argument the command does not define (the message names it) | the request's id, or `null` if none could be read |
 | `unknown_command` | `cmd` is not a command of this server | the request's id |
 | `unsupported_version` | `v` is not 1; the error carries `"supported":[1]` | the request's id |
-| `busy` | not now: `recording.start` while the last recording is still being saved (`finalizing`), try again once the state is `idle`; `wifi.connect` while another Wi-Fi join is running, try again after its result | the request's id |
-| `unavailable` | `log.get`: the scanner's log cannot be read (the message says why) | the request's id |
+| `busy` | not now: `recording.start` while the last recording is still being saved (`finalizing`), try again once the state is `idle`; `wifi.connect` while another Wi-Fi join is running, try again after its result; `scans.rename` / `scans.delete` of the scan being recorded or saved | the request's id |
+| `unavailable` | `log.get`: the scanner's log cannot be read; `scans.rename` / `scans.delete`: the file system refused (the message says why) | the request's id |
+| `not_found` | `scans.rename` / `scans.delete`: no scan folder with that name | the request's id |
+| `exists` | `scans.rename`: the new name is taken | the request's id |
 | `too_large` | a line over 4096 bytes | `null` |
 | `too_many_clients` | another client is already connected; the connection is then closed | `null` |
 
@@ -88,7 +90,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 
 ```
 → {"v":1,"id":1,"cmd":"hello"}
-← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ### `status.get`
@@ -280,6 +282,46 @@ A page always fits the 16384-byte message limit, and one request reads a bounded
 ```
 
 dLidar prints nothing for `log.get`, so reading the log adds no lines to it.
+
+### `scans.list`
+
+The recordings on the scanner: every folder directly in the output directory (`~/PointCloudDump/`) whose name does not start with `.`. That is every scan folder (`<station>-scan-<nr>`, renamed or not) and the `recovered_<time>` folders of older builds; never files. Newest first: by `modified` (the folder's modification time, which changes while its files are written), then by name. Arguments, both optional: `limit` (1 to 50, default 20) and `before` (a page's `more`, to read the next page). An answer is at most 16 KiB; it may hold fewer than `limit` entries (long names), and then `more` continues where it stopped. `more` is `null` on the last page. A cursor stays valid when scans are renamed or deleted in between.
+
+| Field | |
+|---|---|
+| `name` | the folder's name, the argument for `scans.rename` and `scans.delete` |
+| `modified` | the folder's modification time, Unix seconds (the Pi's clock) |
+| `bytes` | the size of the files in it |
+| `recording` | `true` for the scan being recorded or saved (state `recording` or `finalizing`); it cannot be renamed or deleted then |
+
+```
+→ {"v":1,"id":20,"cmd":"scans.list","args":{"limit":2}}
+← {"id":20,"ok":true,"result":{"scans":[{"name":"dLidar-scan-0004","modified":1796640423,"bytes":50245586,"recording":true},{"name":"Cave entrance","modified":1796640401,"bytes":18600088,"recording":false}],"more":"1796640401/Cave entrance"}}
+→ {"v":1,"id":21,"cmd":"scans.list","args":{"before":"1796640401/Cave entrance","limit":2}}
+← {"id":21,"ok":true,"result":{"scans":[{"name":"dLidar-scan-0002","modified":1796640375,"bytes":43239561,"recording":false}],"more":null}}
+```
+
+### `scans.rename`
+
+Renames a scan folder: arguments `name` (as listed) and `new_name`, both required. Only the folder is renamed; the files in it keep their names (`lidar0007.laz`, …). `new_name` is 1 to 64 characters of letters, digits, space, `.`, `_` and `-`, not starting with `.` or a space and not ending with a space. The scanner numbers new scans only by folders named `<anything>-scan-<digits>`, so a folder renamed to another name no longer counts, and a later scan may get its number again (the folder names stay distinct). The answer is `{}` once the folder is renamed. Errors: `not_found`, `exists`, `bad_request` (a name not allowed, or one that would leave the output directory), `busy` (the scan is being recorded or saved; written to the log as a warning).
+
+```
+→ {"v":1,"id":22,"cmd":"scans.rename","args":{"name":"dLidar-scan-0003","new_name":"Cave entrance"}}
+← {"id":22,"ok":true,"result":{}}
+→ {"v":1,"id":23,"cmd":"scans.rename","args":{"name":"dLidar-scan-0002","new_name":"Cave entrance"}}
+← {"id":23,"ok":false,"error":{"code":"exists","message":"a scan with that name exists"}}
+```
+
+### `scans.delete`
+
+Deletes a scan folder with everything in it, permanently: argument `name`, required. The answer is `{}` once the folder is gone (milliseconds; up to about a second for a large point cloud on the SD card). Errors: `not_found`, `bad_request` (a name that would leave the output directory), `busy` (the scan is being recorded or saved; written to the log as a warning), `unavailable` (the file system refused). dLidar prints `phone: delete <name>` (and `phone: rename <name> -> <new name>`).
+
+```
+→ {"v":1,"id":24,"cmd":"scans.delete","args":{"name":"dLidar-scan-0004"}}
+← {"id":24,"ok":false,"error":{"code":"busy","message":"dLidar-scan-0004 is being recorded or saved; try again when it is idle"}}
+→ {"v":1,"id":25,"cmd":"scans.delete","args":{"name":"dLidar-scan-0002"}}
+← {"id":25,"ok":true,"result":{}}
+```
 
 ## Events
 

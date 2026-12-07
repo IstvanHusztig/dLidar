@@ -55,8 +55,11 @@ namespace dlidar::phone
         // the loop) it also serves wifi.connect and wifi.status (openspec
         // phone-link-wifi, design D7). With `log` it serves log.get (openspec
         // phone-link-logs), read inline on the loop thread.
+        // With `scans`, scans.list / scans.rename / scans.delete (openspec
+        // phone-scans), also inline.
         PhoneServer(const DeviceApi &api, std::shared_ptr<Mailbox> mailbox, ServerClock &clock,
-                    WifiSetup *wifi = nullptr, Post post = nullptr, LogReader *log = nullptr);
+                    WifiSetup *wifi = nullptr, Post post = nullptr, LogReader *log = nullptr,
+                    Scans *scans = nullptr);
 
         void OnOpen(Connection &c) override;
         void OnBytes(Connection &c, std::string_view data) override;
@@ -98,6 +101,7 @@ namespace dlidar::phone
         WifiSetup *wifi_;
         Post post_;
         LogReader *log_;
+        Scans *scans_;
         std::map<Connection *, Client> clients_;
         // The connection that sent each running wifi.connect, by a serial
         // the result carries (null once it closed: the result is only logged).
@@ -118,6 +122,11 @@ namespace dlidar::phone
         std::string RecordingCommand(Connection &c, const Request &r, bool start);
         std::string WifiConnect(Connection &c, const Request &r);
         std::string LogGet(const Request &r);
+        std::string ScansList(const Request &r);
+        std::string ScansRename(Connection &c, const Request &r);
+        std::string ScansDelete(Connection &c, const Request &r);
+        std::string ScanError(Connection &c, const Request &r, const char *what, const std::string &name,
+                              Scans::Outcome outcome, const std::string &error);
         void OnWifiResult(uint64_t serial, int64_t op, const std::string &ssid, const WifiResult &result);
         void HandleLine(Connection &c, std::string_view line);
         void Deliver(Connection &c, Client &cl, const Mailbox::Event &e);

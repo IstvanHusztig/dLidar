@@ -734,6 +734,145 @@ void TestShutdown()
     CHECK(l.find("phone: shutdown ignored, one is already under way\n") != std::string::npos, "log: ignored");
 }
 
+// A ScanStore with `n` folders scan-<i>, newest first, cursor = the name.
+struct FakeScanStore : ScanStore
+{
+    std::vector<std::string> names;
+    std::vector<std::string> deleted;
+    bool List(const ScanQuery &q, ScanPage &page, std::string &error) override
+    {
+        page = ScanPage();
+        size_t i = 0;
+        if (q.before)
+        {
+            auto it = std::find(names.begin(), names.end(), *q.before);
+            if (it == names.end())
+                return error = "bad cursor", false;
+            i = (size_t)(it - names.begin()) + 1;
+        }
+        for (; i < names.size() && (int)page.scans.size() < q.limit; i++)
+            page.scans.push_back({names[i], 1765100000 + (int64_t)i, 1000 + i, names[i]});
+        if (i < names.size())
+            page.more = names[i - 1];
+        return true;
+    }
+    ScanResult Rename(const std::string &name, const std::string &new_name, std::string &) override
+    {
+        auto it = std::find(names.begin(), names.end(), name);
+        if (it == names.end())
+            return ScanResult::NotFound;
+        if (std::find(names.begin(), names.end(), new_name) != names.end())
+            return ScanResult::Exists;
+        *it = new_name;
+        return ScanResult::Ok;
+    }
+    ScanResult Delete(const std::string &name, std::string &error) override
+    {
+        if (name == "stuck")
+            return error = "cannot delete stuck: Permission denied", ScanResult::Failed;
+        auto it = std::find(names.begin(), names.end(), name);
+        if (it == names.end())
+            return ScanResult::NotFound;
+        names.erase(it);
+        deleted.push_back(name);
+        return ScanResult::Ok;
+    }
+    std::optional<std::string> FolderName(const std::string &location) const override
+    {
+        if (location.rfind("/rec/", 0) != 0 || location.size() == 5)
+            return std::nullopt;
+        return location.substr(5);
+    }
+};
+
+void TestScans()
+{
+    printf("scans.list / scans.rename / scans.delete: hello, paging, size, errors, log lines\n");
+    {
+        Rig plain;
+        FakeConnection c;
+        plain.server.OnOpen(c);
+        std::vector<std::string> cmds = Ask(plain.server, c, 1, "hello")["result"]["commands"];
+        CHECK(std::count(cmds.begin(), cmds.end(), "scans.list") == 0, "not listed without Scans");
+    }
+    Rig r;
+    FakeScanStore store;
+    for (int i = 30; i >= 1; i--)
+        store.names.push_back("dLidar-scan-" + std::to_string(10000 + i).substr(1));
+    Scans scans(r.control, store);
+    PhoneServer server{r.api, r.mailbox, r.clock, nullptr, nullptr, nullptr, &scans};
+    FakeConnection c;
+    server.OnOpen(c);
+    std::ostringstream out, err;
+    std::streambuf *old = std::cout.rdbuf(out.rdbuf());
+    std::streambuf *old_err = std::cerr.rdbuf(err.rdbuf());
+
+    std::vector<std::string> cmds = Ask(server, c, 1, "hello")["result"]["commands"];
+    CHECK(std::count(cmds.begin(), cmds.end(), "scans.list") == 1 && std::count(cmds.begin(), cmds.end(), "scans.rename") == 1 &&
+              std::count(cmds.begin(), cmds.end(), "scans.delete") == 1,
+          "hello lists the three");
+
+    r.control.status.state = DeviceState::Recording;
+    r.control.status.location = "/rec/dLidar-scan-0030";
+    Json j = Ask(server, c, 2, "scans.list");
+    CHECK(j["ok"] == true && j["result"]["scans"].size() == 20 && j["result"]["more"] == "dLidar-scan-0011",
+          "default page of 20: %s", j.dump().substr(0, 200).c_str());
+    CHECK(j["result"]["scans"][0] ==
+              Json::parse(R"({"name":"dLidar-scan-0030","modified":1765100000,"bytes":1000,"recording":true})"),
+          "first entry: %s", j["result"]["scans"][0].dump().c_str());
+    CHECK(j["result"]["scans"][1]["recording"] == false, "others not recording");
+    j = Ask(server, c, 3, "scans.list", "{\"before\":\"dLidar-scan-0011\",\"limit\":50}");
+    CHECK(j["result"]["scans"].size() == 10 && j["result"]["more"].is_null(), "last page");
+    CHECK(Ask(server, c, 4, "scans.list", "{\"limit\":51}")["error"]["code"] == "bad_request", "limit too big");
+    CHECK(Ask(server, c, 5, "scans.list", "{\"before\":7}")["error"]["code"] == "bad_request", "before not a string");
+    CHECK(Ask(server, c, 6, "scans.list", "{\"before\":\"x\"}")["error"]["code"] == "bad_request", "unknown cursor");
+
+    // Busy for the scan being recorded, with a warning in the log.
+    j = Ask(server, c, 7, "scans.delete", "{\"name\":\"dLidar-scan-0030\"}");
+    CHECK(j["ok"] == false && j["error"]["code"] == "busy", "delete busy: %s", j.dump().c_str());
+    j = Ask(server, c, 8, "scans.rename", "{\"name\":\"dLidar-scan-0030\",\"new_name\":\"x\"}");
+    CHECK(j["error"]["code"] == "busy", "rename busy");
+    r.control.status.state = DeviceState::Idle;
+
+    j = Ask(server, c, 9, "scans.rename", "{\"name\":\"dLidar-scan-0029\",\"new_name\":\"Cave entrance\"}");
+    CHECK(j.dump() == "{\"id\":9,\"ok\":true,\"result\":{}}", "rename: %s", j.dump().c_str());
+    CHECK(Ask(server, c, 10, "scans.rename", "{\"name\":\"dLidar-scan-0028\",\"new_name\":\"Cave entrance\"}")["error"]["code"] == "exists", "exists");
+    CHECK(Ask(server, c, 11, "scans.rename", "{\"name\":\"nope\",\"new_name\":\"x\"}")["error"]["code"] == "not_found", "rename not found");
+    CHECK(Ask(server, c, 12, "scans.rename", "{\"name\":\"dLidar-scan-0028\",\"new_name\":\"../x\"}")["error"]["code"] == "bad_request", "../x");
+    CHECK(Ask(server, c, 13, "scans.rename", "{\"name\":\"dLidar-scan-0028\"}")["error"]["code"] == "bad_request", "new_name missing");
+    j = Ask(server, c, 14, "scans.delete", "{\"name\":\"dLidar-scan-0028\"}");
+    CHECK(j.dump() == "{\"id\":14,\"ok\":true,\"result\":{}}" && store.deleted == std::vector<std::string>{"dLidar-scan-0028"}, "delete");
+    CHECK(Ask(server, c, 15, "scans.delete", "{\"name\":\"dLidar-scan-0028\"}")["error"]["code"] == "not_found", "deleted twice");
+    CHECK(Ask(server, c, 16, "scans.delete", "{\"name\":\"..\"}")["error"]["code"] == "bad_request", "delete ..");
+    CHECK(Ask(server, c, 17, "scans.delete", "{\"name\":\"a/b\"}")["error"]["code"] == "bad_request", "delete a/b");
+    store.names.push_back("stuck");
+    CHECK(Ask(server, c, 18, "scans.delete", "{\"name\":\"stuck\"}")["error"]["code"] == "unavailable", "file system refused");
+    CHECK(store.deleted.size() == 1, "only one deleted");
+
+    // Long names: a page stays within 16 KiB and continues where it stopped.
+    store.names.clear();
+    for (int i = 0; i < 50; i++)
+        store.names.push_back(std::string(250, '"') + std::to_string(i)); // 500 bytes escaped
+    std::string line;
+    server.OnBytes(c, "{\"v\":1,\"id\":19,\"cmd\":\"scans.list\",\"args\":{\"limit\":50}}\n");
+    line = c.out.substr(c.taken);
+    std::vector<Json> v = c.Lines();
+    CHECK(line.size() <= kMaxMessageBytes && v.size() == 1, "%zu bytes", line.size());
+    size_t n = v[0]["result"]["scans"].size();
+    CHECK(n > 10 && n < 50 && v[0]["result"]["more"] == store.names[n - 1], "%zu entries, more %s", n,
+          v[0]["result"]["more"].dump().c_str());
+
+    std::cout.rdbuf(old);
+    std::cerr.rdbuf(old_err);
+    std::string l = out.str(), e = err.str();
+    CHECK(l.find("phone: rename dLidar-scan-0029 -> Cave entrance\n") != std::string::npos, "log: rename");
+    CHECK(l.find("phone: delete dLidar-scan-0028\n") != std::string::npos, "log: delete");
+    CHECK(e.find("WARNING: phone: delete of dLidar-scan-0030 refused, it is being recorded\n") != std::string::npos &&
+              e.find("WARNING: phone: rename of dLidar-scan-0030 refused, it is being recorded\n") != std::string::npos,
+          "log: refusals: %s", e.c_str());
+    CHECK(e.find("WARNING: phone: delete of stuck failed: cannot delete stuck: Permission denied") != std::string::npos, "log: failure");
+}
+
 int main()
 {
     TestLogGet();
@@ -746,5 +885,6 @@ int main()
     TestStatusAndRequests();
     TestRecordingCommands();
     TestShutdown();
+    TestScans();
     return FinishTests("phone_server");
 }

@@ -19,6 +19,7 @@
 #include "adapters/phone/phone_link.h"
 #include "adapters/phone/socket_transport.h"
 #include "adapters/storage/file_recording_storage.h"
+#include "adapters/storage/file_scan_store.h"
 #include "app/button_commands.h"
 #include "app/deferred_sensor.h"
 #include "app/pairing_button_commands.h"
@@ -30,6 +31,7 @@
 #include "application/device/event_hub.h"
 #include "application/device/scanner_controller.h"
 #include "application/remote/device_api.h"
+#include "application/remote/scans.h"
 #include "application/remote/wifi_setup.h"
 #include "domain/recording/recording_info.h"
 #include "dlidar_version.h"
@@ -231,6 +233,11 @@ int main(int argc, char *argv[])
 		// The service's log for log.get (openspec phone-link-logs): the journal,
 		// read on the phone loop's thread.
 		dlidar::journal::JournalReader log_reader({});
+		// The recordings for scans.list / scans.rename / scans.delete (openspec
+		// phone-scans): the folders in OutputDirectory(), the one being
+		// recorded or saved refused.
+		dlidar::FileScanStore scan_store(OutputDirectory());
+		dlidar::Scans scans(controller, scan_store);
 		dlidar::phone::BleOptions ble;
 		ble.enabled = settings.phone.ble;
 		ble.name = settings.phone.name;
@@ -238,7 +245,8 @@ int main(int argc, char *argv[])
 			ble.on_pairing = [led](bool open) { led->SetPairing(open); };
 		std::string why;
 		std::unique_ptr<dlidar::phone::PhoneLink> phone =
-			dlidar::phone::PhoneLink::Start(api, dlidar::phone::SocketDirectory(), ble, why, &wifi_setup, &log_reader);
+			dlidar::phone::PhoneLink::Start(api, dlidar::phone::SocketDirectory(), ble, why, &wifi_setup, &log_reader,
+											&scans);
 		if (!why.empty())
 			std::cerr << "WARNING: no phone socket (" << why << ")" << std::endl;
 		if (phone)

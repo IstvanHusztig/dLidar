@@ -273,11 +273,15 @@ void TestDocumentExamples()
             CHECK(j["data"].is_object(), "data: %s", r.c_str());
     }
 
-    static const std::vector<std::string> wifi{"ssid", "psk", "security"}, log{"before", "limit", "level"};
+    static const std::vector<std::string> wifi{"ssid", "psk", "security"}, log{"before", "limit", "level"},
+        list{"before", "limit"}, rename{"name", "new_name"}, del{"name"};
     auto args = [](const std::string &cmd) -> const std::vector<std::string> * {
         return cmd == "wifi.connect"      ? &wifi
                : cmd == "wifi.status"     ? &kNoArgs
                : cmd == "system.shutdown" ? &kNoArgs
+               : cmd == "scans.list"      ? &list
+               : cmd == "scans.rename"    ? &rename
+               : cmd == "scans.delete"    ? &del
                : cmd == "log.get"     ? &log
                                       : Args(cmd);
     };
@@ -294,11 +298,16 @@ void TestDocumentExamples()
     CHECK(!DecodeRequest("this is not JSON", args, r, e) && replies.count(EncodeError(e)), "not JSON example");
     CHECK(replies.count(EncodeHello(1,
                                     {"hello", "status.get", "info.get", "recording.start", "recording.stop",
-                                     "system.shutdown", "wifi.connect", "wifi.status", "log.get"},
+                                     "system.shutdown", "wifi.connect", "wifi.status", "log.get", "scans.list",
+                                     "scans.rename", "scans.delete"},
                                     {"state", "warning", "progress", "summary"})),
           "hello example");
     CHECK(replies.count(EncodeCommandResult(5, true, DeviceState::Idle)), "recording.start example");
     CHECK(replies.count(EncodeShutdownResult(9, true)), "system.shutdown example");
+    CHECK(replies.count(EncodeEmptyResult(22)) && replies.count(EncodeEmptyResult(25)), "scans.rename / scans.delete examples");
+    ScanPage page;
+    page.scans.push_back({"dLidar-scan-0002", 1796640375, 43239561, "1796640375/dLidar-scan-0002"});
+    CHECK(replies.count(EncodeScanPage(21, page, std::string("dLidar-scan-0004"))), "scans.list last page example");
     CHECK(replies.count(EncodeCommandResult(6, false, DeviceState::Recording)), "start ignored example");
     CHECK(replies.count(EncodeCommandResult(7, true, DeviceState::Recording)), "recording.stop example");
     CHECK(replies.count(EncodeCommandResult(8, false, DeviceState::Idle)), "stop ignored example");
