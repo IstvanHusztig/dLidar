@@ -30,6 +30,9 @@ cmake --build build                        # bin/dLidar
 ctest --test-dir build --output-on-failure # no sensor needed
 ```
 
+The build places LASzip in `bin/lib/` alongside `bin/dLidar`. Keep them together:
+the background service can then start even after the build directory is removed.
+
 ## Settings
 
 dLidar reads [`dlidar.toml`](dlidar.toml) in the project folder (or `--config PATH`): which sensor, its network, the mount, the button, LED and pairing button pins, and the phone link (`[phone] ble`, `name`). Every key is listed there, with the values of the dev board's scanner (its Mid-360S at `192.168.1.109`, sending to `192.168.1.5`) and otherwise the defaults; the manual ("Settings") gives every default.

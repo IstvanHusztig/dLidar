@@ -19,15 +19,19 @@
 #include "adapters/phone/phone_link.h"
 #include "adapters/phone/socket_transport.h"
 #include "adapters/storage/file_recording_storage.h"
+#include "adapters/storage/file_scan_store.h"
 #include "app/button_commands.h"
+#include "app/deferred_sensor.h"
 #include "app/pairing_button_commands.h"
 #include "app/power.h"
+#include "app/power_down.h"
 #include "app/sensor_factory.h"
 #include "app/settings.h"
 #include "app/signals.h"
 #include "application/device/event_hub.h"
 #include "application/device/scanner_controller.h"
 #include "application/remote/device_api.h"
+#include "application/remote/scans.h"
 #include "application/remote/wifi_setup.h"
 #include "domain/recording/recording_info.h"
 #include "dlidar_version.h"
@@ -112,9 +116,11 @@ int main(int argc, char *argv[])
 	}
 	std::cerr << "settings: " << settings.source << " (sensor " << SensorKindName(settings.sensor) << ")" << std::endl;
 
-	// Recordings go to numbered files in OutputDirectory(), described by the
-	// chosen sensor's profile (its diagnostics rows go to packetstateNNNN.tsv).
-	dlidar::FileRecordingStorage storage(OutputDirectory(), ProfileFor(settings), AllProfiles());
+	// Each recording goes into its own folder <station>-scan-<nr> in
+	// OutputDirectory(), named after the scanner ([phone] name, the name it
+	// advertises over Bluetooth), described by the chosen sensor's profile
+	// (its diagnostics rows go to packetstateNNNN.tsv).
+	dlidar::FileRecordingStorage storage(OutputDirectory(), ProfileFor(settings), AllProfiles(), settings.phone.name);
 	if (finalize)
 	{
 		// Only convert an interrupted recording in place, no capture.
@@ -127,8 +133,9 @@ int main(int argc, char *argv[])
 	config.setup.mount = settings.Mount(); // a proper rotation (checked by the settings)
 	config.target_chunks = 0; // no limit: a recording ends on a stop, a failure or low disk space
 
-	// A recording that was killed or lost power is finalized into its own
-	// subdirectory first, so the new recording does not overwrite it.
+	// A recording that was killed or lost power is finalized first: inside
+	// its scan folder, or (older builds' flat files) into its own
+	// recovered_<time> subdirectory, so the new recording does not mix with it.
 	if (!storage.RecoverLeftovers(true))
 	{
 		std::cerr << "Could not finalize the previous recording; fix that first (or run with --finalize)." << std::endl;
@@ -167,9 +174,10 @@ int main(int argc, char *argv[])
 	if (!led_line)
 		std::cerr << "WARNING: no status LED on GPIO " << settings.gpio.led_gpio << " ([led] gpio): " << error << std::endl;
 
-	std::unique_ptr<dlidar::LidarSensor> sensor = OpenSensor(settings);
-	if (!sensor)
-		exit(-1);
+	// The phone link and buttons must work even with the sensor unplugged.
+	// Open the SDK on each recording's Prepare, where a failure becomes an
+	// Error state and the next start retries with the current network.
+	auto sensor = std::make_unique<DeferredSensor>([settings] { return OpenSensor(settings); });
 
 	// Output channels: the console, the status LED (own thread, never delays
 	// a recording), and below the phone link (hub.AddAsync).
@@ -194,8 +202,11 @@ int main(int argc, char *argv[])
 	{
 		// Input channels: SIGINT/SIGTERM/SIGHUP (the stop flag, which also
 		// ends a running recording), the push button, and the phone link's
-		// recording.start / recording.stop (through DeviceApi).
+		// recording.start / recording.stop / system.shutdown (through DeviceApi).
 		dlidar::ScannerController controller(*sensor, storage, hub, config, &StopRequested());
+		// The phone's system.shutdown: save any recording, then power down,
+		// like the button's long press, in the background.
+		PowerDown power_down(controller, PowerOff);
 
 		// The phone link: its own thread, the local socket and Bluetooth LE
 		// ([phone] ble, name); an input (start, stop, Wi-Fi) and an output channel
@@ -203,7 +214,8 @@ int main(int argc, char *argv[])
 		// SIGUSR1 or SIGUSR2 (forget first). A problem only warns.
 		dlidar::DeviceApi api(controller, &storage,
 							  {DLIDAR_VERSION, SensorKindName(settings.sensor), ProfileFor(settings).sensor_model,
-							   dlidar::kRecordingFormatVersion, ShortHostname()});
+							   dlidar::kRecordingFormatVersion, ShortHostname()},
+							  &power_down);
 		// Wi-Fi setup from the phone (wifi.connect, wifi.status): NetworkManager
 		// through nmcli on its own thread. Without NetworkManager, wifi.status
 		// says unavailable and a join fails with the reason. Stopped before the
@@ -221,6 +233,11 @@ int main(int argc, char *argv[])
 		// The service's log for log.get (openspec phone-link-logs): the journal,
 		// read on the phone loop's thread.
 		dlidar::journal::JournalReader log_reader({});
+		// The recordings for scans.list / scans.rename / scans.delete (openspec
+		// phone-scans): the folders in OutputDirectory(), the one being
+		// recorded or saved refused.
+		dlidar::FileScanStore scan_store(OutputDirectory());
+		dlidar::Scans scans(controller, scan_store);
 		dlidar::phone::BleOptions ble;
 		ble.enabled = settings.phone.ble;
 		ble.name = settings.phone.name;
@@ -228,7 +245,8 @@ int main(int argc, char *argv[])
 			ble.on_pairing = [led](bool open) { led->SetPairing(open); };
 		std::string why;
 		std::unique_ptr<dlidar::phone::PhoneLink> phone =
-			dlidar::phone::PhoneLink::Start(api, dlidar::phone::SocketDirectory(), ble, why, &wifi_setup, &log_reader);
+			dlidar::phone::PhoneLink::Start(api, dlidar::phone::SocketDirectory(), ble, why, &wifi_setup, &log_reader,
+											&scans);
 		if (!why.empty())
 			std::cerr << "WARNING: no phone socket (" << why << ")" << std::endl;
 		if (phone)

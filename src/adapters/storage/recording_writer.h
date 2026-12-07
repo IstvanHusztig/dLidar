@@ -67,10 +67,13 @@ namespace dlidar
 
         // Starts a recording in `dir`: imuNNNN.csv and the points temp file, with
         // NNNN the next free session number.
-        bool Open(const std::string &dir)
+        bool Open(const std::string &dir) { return Open(dir, NextSessionIndex(dir)); }
+
+        // The same with NNNN = `index` (a scan folder's number).
+        bool Open(const std::string &dir, int index)
         {
             out_dir = dir;
-            session = NextSessionIndex(dir);
+            session = index;
             csv_filename = JoinPath(dir, ImuCsvName(session));
             bin_filename = JoinPath(dir, PointsTempName(session));
 

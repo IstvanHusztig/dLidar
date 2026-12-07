@@ -50,6 +50,8 @@ Enforcement:
   - `DeviceEvents`: an output channel.
   - `DeviceControl`: the commands an input channel gives (`Status`, `StartRecording`, `StopRecording`); `ScannerController` implements it.
   - `StorageSpace`: free space where the recordings go (`FileRecordingStorage` implements it).
+  - `ScanStore`: the recording folders in the output directory (`List` a page newest first with a cursor, `Rename` never replacing, `Delete`, `FolderName(location)`); `FileScanStore` implements it.
+  - `PowerControl`: powering the device off for a remote client (`RequestShutdown()`: save any recording, then power off, in the background; false while one is under way); `PowerDown` in `src/app/power_down.h` implements it.
   - `WifiManager`: the scanner's Wi-Fi (`Link()`, a cached value; `Connect(network, limit, done)`, which saves a network only when joined and calls `done` once); `NmcliWifi` implements it.
   - `LogReader`: the scanner's log, one bounded page per `Read(query)` (newest first, a cursor for the next older page; `LogCursorError`, `LogUnavailable`); `JournalReader` implements it.
   - `StopToken`.
@@ -61,7 +63,7 @@ Enforcement:
 - `device/`:
   - `ScannerController`: the state machine and the command interface.
   - `EventHub`: fans events out to the output channels.
-- `remote/`: `DeviceApi`, the typed commands a remote client (the phone) may give, on `DeviceControl` and `StorageSpace`, independent of any transport or message format; `DeviceInfo`, `kProtocolVersion`. `Start()` / `Stop()` decide by the state they see and return a `CommandResult` (`accepted`, `state_seen`, `busy` for a start while saving); the check and the start are one `StartRecording` call, so they never race the button. `WifiSetup`: Wi-Fi setup by a remote client on `WifiManager`: the `wifi.connect` argument rules (`Check`, never echoing a value), one join at a time (`Begin`: `Accepted` or `Busy`, `kWifiConnectLimit` = 60 s), and what `wifi.status` reports (the link, `connecting` while its join runs, `last`: pending, then the outcome).
+- `remote/`: `DeviceApi`, the typed commands a remote client (the phone) may give, on `DeviceControl` and `StorageSpace`, independent of any transport or message format; `DeviceInfo`, `kProtocolVersion`. `Scans`: the recordings for a remote client on `ScanStore` and `DeviceControl`: the name rules (`ValidName`, `ValidNewName`), `busy` for the scan being recorded or saved (`Active()`: the location's folder in Recording/Finalizing), the `recording` flag of the list. `Shutdown()` forwards to an optional `PowerControl` (`CanShutdown()`: whether the command is offered). `Start()` / `Stop()` decide by the state they see and return a `CommandResult` (`accepted`, `state_seen`, `busy` for a start while saving); the check and the start are one `StartRecording` call, so they never race the button. `WifiSetup`: Wi-Fi setup by a remote client on `WifiManager`: the `wifi.connect` argument rules (`Check`, never echoing a value), one join at a time (`Begin`: `Accepted` or `Busy`, `kWifiConnectLimit` = 60 s), and what `wifi.status` reports (the link, `connecting` while its join runs, `last`: pending, then the outcome).
 - `analysis/`: `ReplayPackets` (`bin/replay_packets`).
 
 **Adapters (`src/adapters/`)**
@@ -74,7 +76,7 @@ Enforcement:
   - `LiveLivoxSource` is the Livox-SDK2 reader: callbacks on the SDK's thread into a `LivoxPacketPool` that never drops, a best-effort start-up (commands may go unanswered) and the 2 s backlog drop.
   - `SyntheticLivoxSource` replays a packet log as Mid-360S packets (`livox_packet_builder.h`).
   - `livox_conversion` and `livox_packet_state` handle the Mid-360S packets (only the SDK's packed structs).
-- `storage/`: `FileRecordingStorage`, `ContinuousDataWriter`, the LAZ encoder (the only LASzip user), recovery, packet log reading, and the crash guard.
+- `storage/`: `FileRecordingStorage`, `ContinuousDataWriter`, the LAZ encoder (the only LASzip user), recovery, packet log reading, and the crash guard. Given a station name (the device: `[phone] name`), `FileRecordingStorage` puts each recording into a new folder `<station>-scan-<nr>` and numbers its files `<nr>`; without one (replay tools, tests) it writes flat. `Location()` is the output directory until the first `Open()`, then the current or last scan folder. `FileScanStore` lists, renames (`renameat2(RENAME_NOREPLACE)`) and deletes the folders for the phone. `RecoverLeftovers` finishes flat leftovers of older builds (into `recovered_<time>/` on start) and then those inside scan folders, in place.
 - `console/`: `ConsoleEvents`, the texts `bin/dLidar` prints.
 - `gpio/`: the push button and the status LED on the Pi's header (`docs/manual.html`, "Wiring and pinout"). `GpioLine` is the only code that sees `<linux/gpio.h>` (kernel GPIO uAPI v2, no library).
   - `ButtonInput` (input channel): its own thread, `PressDetector` (pure: debounce, short and long press), callbacks.
@@ -87,7 +89,7 @@ Enforcement:
 - `phone/` (CMake `dlidar_phone`): the phone link, protocol v1 (`docs/phone-protocol.md`), over the local socket and Bluetooth LE. The only code that sees nlohmann/json (`protocol_codec.cpp`) and GLib/GIO.
   - `PhoneEvents` (output channel, `hub.AddAsync`) writes into a `Mailbox` (bounded, progress coalesced, the latest state never dropped) and wakes the loop.
   - `PhoneLoop`: the link's own thread with a private `GMainContext`; every transport and the server run on it.
-  - `PhoneServer`: framing (`LineFramer`), the command table over `DeviceApi` (`recording.start` / `recording.stop` too, each logged with the client's `Connection::Kind()`: `phone: start`, `local client: stop ignored, idle`; with a `WifiSetup`, `wifi.connect` / `wifi.status`, whose result comes back through `Post` (`PhoneLoop::Invoke` behind a gate that closes at shutdown) and goes as a `result` event to the requesting connection only, never held back; with a `LogReader`, `log.get`, read inline and fitted into one message by `EncodeLogPage`), per-connection `seq` and `dropped`, progress at most 1 Hz; `status.get` answers from the events the loop has seen, so it is never older than an event already sent.
+  - `PhoneServer`: framing (`LineFramer`), the command table over `DeviceApi` (`recording.start` / `recording.stop` and, with power control, `system.shutdown`, with `Scans`, `scans.list` / `scans.rename` / `scans.delete` (inline; a page fitted into one message by `EncodeScanPage`; a refusal for the active scan logged as a warning) too, each logged with the client's `Connection::Kind()`: `phone: start`, `local client: stop ignored, idle`; with a `WifiSetup`, `wifi.connect` / `wifi.status`, whose result comes back through `Post` (`PhoneLoop::Invoke` behind a gate that closes at shutdown) and goes as a `result` event to the requesting connection only, never held back; with a `LogReader`, `log.get`, read inline and fitted into one message by `EncodeLogPage`), per-connection `seq` and `dropped`, progress at most 1 Hz; `status.get` answers from the events the loop has seen, so it is never older than an event already sent.
   - `SocketTransport` (a `Connection` per client): the local Unix socket `dlidar.sock` (`$RUNTIME_DIRECTORY`, else `$XDG_RUNTIME_DIR`), mode 0600, at most 4 clients, 64 KiB unsent bytes per client before it is closed.
   - `BleLink` (pure, unit-tested with fakes): the BLE transport's logic. One phone at a time, its `Connection` (open while TX notifications are on), min(MTU−3, 512)-byte pieces (Android delivers at most 512) with the MTU from the phone's writes, a token bucket at 24 KiB/s, the 64 KiB cap, advertising off while a phone is connected, an idle phone disconnected after 30 s.
   - `BluezPeripheral` (BlueZ over D-Bus, asynchronous calls only): the GATT application (RX `encrypt-write`, TX `notify` + `encrypt-notify`), the advertisement, the adapter's name, the pairing window (Just Works agent, 120 s; `on_pairing` when it really opens and closes), `ForgetPhones` (`RemoveDevice` for every bonded device, then the window), and the `Pairable` guard (never pairable outside the window). It follows bluetoothd and the adapter and recovers on its own; problems only warn.
@@ -96,6 +98,8 @@ Enforcement:
 **App (`src/app/`)**
 - `main.cpp`: CLI flags, the settings, recovery of leftovers, building the adapters (also the phone link with its `[phone]` settings, and `NmcliWifi` with `WifiSetup` for it; the Wi-Fi adapter is stopped before the phone link). Service mode (default, `systemd/dlidar.service`): waits for the button until a signal, with the optional pairing button (a second `ButtonInput`; a busy line only warns); `--once`: one recording at once.
 - `button_commands.h`: what a short and a long press do (start/stop by state; save, then `PowerOff()` from `power.cpp`).
+- `deferred_sensor.h`: `DeferredSensor`, the `LidarSensor` the controller gets: it opens the real adapter (SDK connection) on the recording worker in each `Prepare` and closes it after `Stop`, keeping the stopped adapter until the next `Prepare` because finalizing still reads its packet diagnostics. So the service starts and waits for the button even when the sensor is off or unreachable; each recording gets a fresh connection, also after a failed start or a sensor restart.
+- `power_down.h`: `SaveAndPowerOff` (stop and save any recording, then `PowerOff()`; the warning on a refusal), shared by the long press and `PowerDown`, the `PowerControl` for the phone's `system.shutdown` (own thread, power-off at least 2 s after the request, one at a time).
 - `pairing_button_commands.h`: what the pairing button does (short: `OpenPairingWindow(false)`; 5 s: `OpenPairingWindow(true)`, forget first; without a phone link a warning).
 - `settings.h/.cpp`: the settings file `dlidar.toml` in the project root (`--config PATH`), a strict TOML subset: which sensor, its endpoints and mount, the button, LED and pairing button pins (all different), the Mid-360S IMU setting, the IMU time mode. Unknown keys and bad values stop the start with the line number. The keys are listed in `docs/manual.html` ("Settings").
 - `device_config.h`: the settings' built-in defaults (the sensors' endpoints, work mode and mount, the button, LED and pairing button pins, the Mid-360S IMU setting, the phone link's `kBleEnabled` and `kBleName`).
@@ -132,11 +136,26 @@ States: Idle → Preparing (sensor start-up) → Recording → Finalizing (senso
 
 A new start is accepted from Idle or Error. A start command in any other state is rejected, and the current state is returned. The state that `Status()` and `StartRecording` report is the one that decides: an accepted start reads Preparing at once, and the final Idle/Error is stored before the channels hear of it, so a channel may start the next recording from its `OnState(Idle)`.
 
-The storage opens only once the sensor has started, so a recording that never started (sensor failure, stop during Preparing: Preparing → Idle) leaves no files for dMapper to read.
+The storage opens only once the sensor has started, so a recording that never started (sensor failure, stop during Preparing: Preparing → Idle) leaves no files for dMapper to read. It opens on the worker, before the writer thread starts and before Recording is published, so the Recording state already carries the recording's `location`; a storage that does not open ends the recording in Error without a Recording state.
 
 The phone link is an output and an input channel: `PhoneEvents` runs on the hub's thread for it and hands events to its own loop thread through the mailbox; requests are answered on the loop from `DeviceApi` (a mutex copy of the status, a statvfs; `recording.start` / `recording.stop` call `ScannerController`, which never blocks on a recording, so the loop never waits). A stop from the phone saves the recording like the button. A client that does not read gets no events until it does (its latest state and progress are kept, the rest counted in `dropped`) and is closed past 64 KiB of unsent bytes, so no client can delay a recording. `wifi.connect` hands the join to `WifiSetup` and answers at once. `NmcliWifi` runs it on its own thread and never touches the sensor's Ethernet, so a join during a recording leaves the recording alone. The outcome comes back to the loop through `PhoneLoop::Invoke`, and `wifi.status` reads a cached link, so the loop never waits for NetworkManager either.
 
-Threads: the controller's worker runs the recordings (capture loop, `CaptureTiming`, the events of the recording) and each recording has a writer thread (storage, storage warnings). The sensor is only used by the worker and the storage only by the writer. The chunk queue between them is not bounded, since dropping chunks would break the recording; past 50 waiting chunks a warning is sent.
+Threads: the controller's worker runs the recordings (capture loop, `CaptureTiming`, the events of the recording) and each recording has a writer thread (storage, storage warnings). The sensor is only used by the worker and the storage, after its `Open()` and `Location()` on the worker, only by the writer. The chunk queue between them is not bounded, since dropping chunks would break the recording; past 50 waiting chunks a warning is sent.
+
+### Capture integrity and confidence filtering
+
+CaptureTiming has an explicit initialized flag for zero timestamps. Duplicate
+or reordered point packets up to 50 ms old stay in packet diagnostics but do not
+append points. Larger backward point-clock jumps stop capture; backward IMU
+jumps over 50 ms stop it when sensor timing is active. Host fallback policy and
+normal timestamps are unchanged. This guard does not detect every forward
+clock discontinuity or sub-50-ms reset.
+
+RecordSession catches capture faults before normal finalization, preserving the
+valid partial chunk and pending IMU and ending in Error. ChunkAssembler also
+cuts at 2048 packets to bound buffers when all points are filtered. Livox rejects
+nonfinite IMU readings before handing them to the core. Confidence policies and
+raw tag diagnostics belong to the Livox adapter; the core has no tag knowledge.
 
 ## Recordings are byte-identical
 
@@ -146,6 +165,7 @@ The restructure changed no output. `tools/golden_replay.sh` replays a packet log
 - The L2 conversion keeps its sequential angle accumulation and float `std::sin`/`std::cos`.
 - The time zero rule: the stamp of the first point packet that has points, set before that packet is converted, even if all its points are filtered out.
 - The order of work within a packet is fixed: log record, state row, points, IMU released by the point packet. `ChunkReady` is checked after every packet.
+- A point packet whose first point time is not after the last packet's (a duplicate or reorder up to 50 ms) is logged and gets its state row, but is neither converted nor fed to the timeline.
 
 ## SOLID
 
@@ -182,6 +202,8 @@ No core change is needed; `tests/application/fake_sensor.h` is a minimal example
 
 - The timing report JSON is built in the domain (`ImuTimeline::Report`, `AddRecordingInfo`). It belongs in a storage serializer, but moving it risks byte changes.
 - `ContinuousDataWriter` still emits the timestamp-order warnings itself.
+- `CaptureTiming` also holds the clock-integrity guard (reorder and backward-jump detection); a small `ClockGuard` in the domain would keep it single-purpose.
+- With confidence filtering on (the shipped `dlidar.toml`), a Mid-360S point packet with a version other than 0 or non-zero reserved header bytes ends the recording in Error, and so does one non-finite IMU sample: the bring-up check of the real firmware's headers (openspec `capture-integrity-livox-filter`) is still open.
 - `PointRecord` and the LAZ extra bytes keep the L2's layout (such as `raw_range` as uint16 mm); since format 3 each sensor defines what they mean (`RecordingProfile`, the Mid-360S puts distance and azimuth/elevation there). A sensor with other per-point data needs a new format.
 - The Mid-360S's lens/window status (HMS code 0x0104) is not read: the port's `LensDirtiness()` is a percentage, the Mid-360S gives a warning level.
 - `LidarSensor` has no IMU-clock capability yet. A sensor whose IMU is on another clock relies on the auto mode's fallback.

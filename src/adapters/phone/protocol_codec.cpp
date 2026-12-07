@@ -13,6 +13,8 @@ namespace dlidar::phone
     const char *const kTooManyClients = "too_many_clients";
     const char *const kBusy = "busy";
     const char *const kUnavailable = "unavailable";
+    const char *const kNotFound = "not_found";
+    const char *const kExists = "exists";
 
     namespace
     {
@@ -225,6 +227,13 @@ namespace dlidar::phone
         Json r;
         r["accepted"] = accepted;
         r["state"] = StateName(state_seen);
+        return Line(Response(id, std::move(r)));
+    }
+
+    std::string EncodeShutdownResult(int64_t id, bool accepted)
+    {
+        Json r;
+        r["accepted"] = accepted;
         return Line(Response(id, std::move(r)));
     }
 
@@ -510,5 +519,102 @@ namespace dlidar::phone
             r["more"] = page.more ? Json(*page.more) : Json(nullptr);
         return Line(Response(id, std::move(r)));
     }
-}
 
+    bool DecodeScansListArgs(const Request &request, ScanQuery &query, std::string &message)
+    {
+        query = ScanQuery();
+        query.limit = Scans::kDefaultLimit;
+        Json j = Json::parse(request.args_json, nullptr, false);
+        if (!j.is_object())
+        {
+            message = "\"args\" must be an object";
+            return false;
+        }
+        if (auto it = j.find("before"); it != j.end())
+        {
+            if (!it->is_string())
+            {
+                message = "\"before\" must be a string";
+                return false;
+            }
+            query.before = it->get<std::string>();
+        }
+        if (auto it = j.find("limit"); it != j.end())
+        {
+            if (!it->is_number_integer() || it->get<int64_t>() < 1 || it->get<int64_t>() > Scans::kMaxLimit)
+            {
+                message = "\"limit\" must be an integer from 1 to " + std::to_string(Scans::kMaxLimit);
+                return false;
+            }
+            query.limit = it->get<int>();
+        }
+        return true;
+    }
+
+    bool DecodeStringArgs(const Request &request, const std::vector<std::string> &names,
+                          std::vector<std::string> &values, std::string &message)
+    {
+        values.clear();
+        Json j = Json::parse(request.args_json, nullptr, false);
+        if (!j.is_object())
+        {
+            message = "\"args\" must be an object";
+            return false;
+        }
+        for (const std::string &n : names)
+        {
+            auto it = j.find(n);
+            if (it == j.end() || !it->is_string())
+            {
+                message = "\"" + n + "\" must be a string";
+                return false;
+            }
+            values.push_back(it->get<std::string>());
+        }
+        return true;
+    }
+
+    std::string EncodeScanPage(int64_t id, const ScanPage &page, const std::optional<std::string> &active)
+    {
+        auto dump = [](const Json &j) { return j.dump(-1, ' ', false, Json::error_handler_t::replace); };
+        std::vector<Json> entries;
+        std::vector<size_t> sizes;
+        for (const ScanEntry &e : page.scans)
+        {
+            Json j;
+            j["name"] = e.name;
+            j["modified"] = e.modified;
+            j["bytes"] = e.bytes;
+            j["recording"] = active && *active == e.name;
+            sizes.push_back(dump(j).size());
+            entries.push_back(std::move(j));
+        }
+        // As EncodeLogPage: the most entries that fit, `more` included.
+        Json empty;
+        empty["scans"] = Json::array();
+        empty["more"] = nullptr;
+        const size_t base = Line(Response(id, empty)).size() - 4; // without "null"
+        auto more_size = [&](size_t n) {
+            if (n < entries.size())
+                return dump(Json(page.scans[n - 1].cursor)).size();
+            return page.more ? dump(Json(*page.more)).size() : 4;
+        };
+        size_t n = 0, used = 0;
+        while (n < entries.size() && base + used + sizes[n] + (n ? 1 : 0) + more_size(n + 1) <= kMaxMessageBytes)
+            used += sizes[n] + (n ? 1 : 0), n++;
+        if (n == 0 && !entries.empty())
+            n = 1; // a name is at most 255 bytes, so one entry always fits
+
+        Json r;
+        r["scans"] = Json::array();
+        for (size_t i = 0; i < n; i++)
+            r["scans"].push_back(std::move(entries[i]));
+        if (n < entries.size())
+            r["more"] = page.scans[n - 1].cursor;
+        else
+            r["more"] = page.more ? Json(*page.more) : Json(nullptr);
+        return Line(Response(id, std::move(r)));
+    }
+
+    std::string EncodeEmptyResult(int64_t id) { return Line(Response(id, Json::object())); }
+}

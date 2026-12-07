@@ -40,8 +40,9 @@ namespace dlidar
     // never stalls packet reading. States and messages go to `events`, from
     // this thread and (storage warnings) from the writer thread.
     //
-    // The storage is opened once the sensor has started, so a recording that
-    // never started leaves no files. It ends in Error unless the sensor
+    // The storage is opened once the sensor has started (on this thread,
+    // before the Recording state), so a recording that never started leaves
+    // no files. It ends in Error unless the sensor
     // started and the storage wrote everything. A storage failure stops the capture. An exception (sensor,
     // storage, out of memory) or a silent sensor ends the capture too; the
     // chunks already queued are still written and the files closed.
@@ -64,7 +65,7 @@ namespace dlidar
             // a stop during the start-up leaves no files behind (dMapper reads
             // every .csv/.laz in the folder).
             std::thread writer;
-            bool sensor_ok = false, recorded = false;
+            bool sensor_ok = false, recorded = false, storage_failed = false;
             std::string failure;
             try
             {
@@ -81,10 +82,24 @@ namespace dlidar
                     }
                     assembler_ = std::make_unique<ChunkAssembler>(sensor_, config_.timing, info.versions, config_.setup.mount,
                                                                   config_.setup.filter.value_or(info.default_filter));
-                    writer = std::thread([this] { WriterLoop(); });
-                    recorded = true;
-                    Publish(DeviceState::Recording);
-                    Capture(stop);
+                    // Opened here, not on the writer thread, so the Recording
+                    // state already names where this recording goes.
+                    if (!storage_.Open())
+                    {
+                        storage_failed = true;
+                        events_.OnWarning({WarningKind::StorageFailed, "Fatal Error: Failed to open output streams!"});
+                    }
+                    else
+                    {
+                        status_.location = storage_.Location();
+                        writer = std::thread([this] { WriterLoop(); });
+                        recorded = true;
+                        Publish(DeviceState::Recording);
+                        // A sensor/timing fault must still flush valid buffered samples.
+                        try { Capture(stop); }
+                        catch (const std::exception &e) { failure = e.what(); }
+                        catch (...) { failure = "unknown exception"; }
+                    }
                 }
 
                 if (sensor_ok)
@@ -125,7 +140,7 @@ namespace dlidar
                 StopSensorQuietly();
                 events_.OnWarning({WarningKind::RecordingFailed, "ERROR: the recording stopped on an internal error: " + failure});
             }
-            bool ok = sensor_ok && !failed && !sensor_silent_ && (!recorded || writer_ok_);
+            bool ok = sensor_ok && !failed && !storage_failed && !sensor_silent_ && (!recorded || writer_ok_);
             status_.last_ok = ok;
             Publish(ok ? DeviceState::Idle : DeviceState::Error);
             return ok;
@@ -233,18 +248,11 @@ namespace dlidar
             }
         }
 
+        // Runs once the storage is open.
         void WriterLoop()
         {
-            bool opened = false;
             try
             {
-                if (!storage_.Open())
-                {
-                    writer_failed_ = true;
-                    events_.OnWarning({WarningKind::StorageFailed, "Fatal Error: Failed to open output streams!"});
-                    return;
-                }
-                opened = true;
                 while (true)
                 {
                     SensorChunk chunk;
@@ -269,23 +277,21 @@ namespace dlidar
             }
             catch (const std::exception &e)
             {
-                WriterFailed(opened, e.what());
+                WriterFailed(e.what());
             }
             catch (...)
             {
-                WriterFailed(opened, "unknown exception");
+                WriterFailed("unknown exception");
             }
         }
 
         // An exception in the storage: stop the capture, still try to finish
         // what was written (whatever is left behind is recovered on the next start).
-        void WriterFailed(bool opened, const std::string &what)
+        void WriterFailed(const std::string &what)
         {
             writer_failed_ = true;
             writer_ok_ = false;
             events_.OnWarning({WarningKind::StorageFailed, "ERROR: writing the recording failed: " + what});
-            if (!opened)
-                return;
             try
             {
                 storage_.Close();

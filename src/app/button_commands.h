@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/power_down.h"
 #include "application/device/scanner_controller.h"
 
 #include <functional>
@@ -42,12 +43,7 @@ public:
 	void OnLong()
 	{
 		std::cout << "button: long press, saving and powering down" << std::endl;
-		controller_.StopRecording();
-		controller_.WaitIdle();
-		if (!power_off_())
-			std::cerr << "WARNING: the power-down was refused; install systemd/50-dlidar-poweroff.rules "
-						 "(docs/manual.html, \"Running as a service\"). dLidar keeps running."
-					  << std::endl;
+		SaveAndPowerOff(controller_, power_off_);
 	}
 
 private:

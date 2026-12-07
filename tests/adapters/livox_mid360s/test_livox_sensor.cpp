@@ -8,6 +8,8 @@
 #include "../../check.h"
 
 #include <memory>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -82,7 +84,16 @@ void TestPollAndDiagnostics()
     CHECK(d && std::string(d->Header()) == kPacketStateHeader, "diagnostics header");
     std::string rows;
     d->TakeRows(kT, rows);
-    CHECK(rows == "1000\t7000001000\t1\t1\t3\t17\t96\t4800\t1\n2000\t7000002000\t0\t2\t3\t18\t96\t4800\t0\n",
+    std::string original_columns;
+    size_t start = 0;
+    while (start < rows.size())
+    {
+        size_t end = rows.find('\n', start), field_end = start;
+        for (int i = 0; i < 9; i++) field_end = rows.find('\t', field_end) + 1;
+        original_columns += rows.substr(start, field_end - start - 1) + "\n";
+        start = end + 1;
+    }
+    CHECK(original_columns == "1000\t7000001000\t1\t1\t3\t17\t96\t4800\t1\n2000\t7000002000\t0\t2\t3\t18\t96\t4800\t0\n",
           "rows:\n%s", rows.c_str());
     rows.clear();
     d->TakeRows(kT, rows);
@@ -122,10 +133,48 @@ void TestImuRangeCodes()
     CHECK(!ToImuRangeCodes(400, 8, 2000, c) && !ToImuRangeCodes(500, 2, 2000, c) && !ToImuRangeCodes(500, 8, 300, c),
           "unsupported values");
 }
+
+void TestConfidenceDiagnosticsAndInvalidImu()
+{
+    auto src = std::make_unique<test::ScriptedLivoxSource>();
+    auto pts = Points96();
+    pts[0].tag = 2; pts[1].tag = 8; pts[2].tag = 32; pts[3].tag = 16;
+    src->Add(MakePointPacket(kT, 0, 0, 4750, pts), {1,1});
+    auto invalid = LivoxLidarImuRawPoint{}; invalid.gyro_x = std::numeric_limits<float>::quiet_NaN();
+    src->Add(MakeImuPacket(kT + 1000, 1, invalid), {2,2});
+    LivoxMid360sSensor sensor(std::move(src), true, ConfidencePolicy::Low);
+    CHECK(sensor.Info().versions.point_confidence_filter == "low", "policy recorded");
+    sensor.Poll();
+    std::vector<PointRecord> out; sensor.ConvertPoints(kT, kDefaultFilter, out);
+    CHECK(out.size() == 93 && out.front().sample_index == 3, "three categories rejected, medium retained");
+    std::string rows; sensor.Diagnostics()->TakeRows(kT, rows);
+    CHECK(rows.find("\t2\t3\t1\t1\t1\t0\t0\t1\t") != std::string::npos, "category and rejection counts");
+    CHECK(rows.find("02082010") != std::string::npos, "raw tags in original sample order");
+    bool threw = false;
+    try { sensor.Poll(); } catch (const std::runtime_error &) { threw = true; }
+    CHECK(threw, "nonfinite IMU refused before emission");
+}
+
+void TestUnknownTagHeader()
+{
+    for (bool enabled : {false, true})
+    {
+        auto src = std::make_unique<test::ScriptedLivoxSource>();
+        auto packet = MakePointPacket(kT, 0, 0, 4750, Points96());
+        packet[offsetof(LivoxLidarEthernetPacket, rsvd)] = 1;
+        src->Add(packet, {1, 1});
+        LivoxMid360sSensor sensor(std::move(src), enabled, ConfidencePolicy::Low);
+        bool threw = false;
+        try { sensor.Poll(); } catch (const std::runtime_error &) { threw = true; }
+        CHECK(threw == enabled, "unknown header cannot silently select a confidence interpretation");
+    }
+}
 } // namespace
 
 int main()
 {
+    TestConfidenceDiagnosticsAndInvalidImu();
+    TestUnknownTagHeader();
     TestPollAndDiagnostics();
     TestInfoAndLowConfidence();
     TestImuRangeCodes();

@@ -45,6 +45,14 @@ namespace dlidar::test
         }
     };
 
+    // Records each state with its location ("recording /out/x"); one thread only.
+    class LocationEvents : public DeviceEvents
+    {
+    public:
+        void OnState(const DeviceStatus &s) override { seen.push_back(std::string(StateName(s.state)) + " " + s.location); }
+        std::vector<std::string> seen;
+    };
+
     class ThrowingEvents : public DeviceEvents
     {
     public:

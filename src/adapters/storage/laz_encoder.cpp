@@ -63,6 +63,12 @@ namespace dlidar
                 done += n;
             }
 
+            // Confidence/range filtering can legitimately remove the entire cloud.
+            if (count == 0)
+            {
+                min_x = max_x = min_y = max_y = min_z = max_z = 0;
+            }
+
             laszip_POINTER laszip_writer;
             if (laszip_create(&laszip_writer))
             {

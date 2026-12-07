@@ -72,6 +72,7 @@ namespace dlidar::livox
 
         LiveLivoxConfig config_;
         std::string config_path_;
+        bool sdk_initialized_ = false;
         LivoxPacketPool pool_;
         RecordingInfo info_;
         std::mutex device_mutex_;

@@ -13,8 +13,10 @@ namespace dlidar
     // the LAZ extra bytes; 2: LAZ extra bytes, packetstateNNNN.tsv, sensor
     // versions in timingNNNN.json; 3: the sensor that recorded it (sensor_model,
     // the IMU position, the LAZ system identifier, per-sensor extra-byte
-    // descriptions).
-    const int kRecordingFormatVersion = 3;
+    // descriptions); 4: the Mid-360S confidence diagnostics
+    // (point_confidence_filter in timingNNNN.json, the appended packetstate
+    // columns).
+    const int kRecordingFormatVersion = 4;
 
     // Sensor and software versions of a recording, added to timingNNNN.json.
     struct RecordingInfo
@@ -28,6 +30,7 @@ namespace dlidar
         std::string lidar_hardware_version = "unknown";
         std::string sdk_version = "unknown";
         int64_t work_mode = -1;
+        std::string point_confidence_filter; // empty for sensors without tagged confidence
     };
 
     inline std::string JsonEscape(const std::string &v)
@@ -61,6 +64,8 @@ namespace dlidar
                            "  \"lidar_hardware_version\": \"" + JsonEscape(info.lidar_hardware_version) + "\",\n" +
                            "  \"sdk_version\": \"" + JsonEscape(info.sdk_version) + "\",\n" +
                            "  \"work_mode\": " + std::to_string(info.work_mode) + ",\n";
+        if (!info.point_confidence_filter.empty())
+            keys += "  \"point_confidence_filter\": \"" + JsonEscape(info.point_confidence_filter) + "\",\n";
         return "{\n" + keys + report.substr(2);
     }
 }

@@ -30,7 +30,9 @@ point_data_port = 56301
 imu_data_port = 56401
 log_data_port = 56501
 mount = "+Z +X +Y"
-drop_low_confidence = false
+drop_low_confidence = true
+# legacy: glue/dust low only; low: all three low fields; strict: medium too.
+confidence_policy = "low"
 # 50, 100, 200 or 500 Hz.
 imu_rate_hz = 500
 # 4, 8, 16 or 32 g.
@@ -57,5 +59,8 @@ gpio = 22
 # Serve the phone link over Bluetooth LE (the app finds the scanner by its
 # service UUID; this name is shown).
 ble = true
-# 1 to 20 printable ASCII characters.
-name = "dLidar"
+# The scanner's station name, 1 to 20 printable ASCII characters: advertised
+# over Bluetooth when pairing, and the name of every recording's folder in
+# ~/PointCloudDump/: <name>-scan-<nr> (dLidar-scan-0007), <nr> one higher on
+# every scan. Characters not allowed in a folder name become _ there.
+name = "dLidar-pityu"

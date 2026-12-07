@@ -18,12 +18,17 @@ namespace dlidar::test
         int throw_at_append = -1; // Append number that throws (0 = the first)
         int room_for = -1;        // HasRoom false once this many chunks were appended (-1: always room)
         int append_delay_ms = 0;  // a slow disk
+        std::string open_location; // Location() after a successful Open (empty: unchanged), like a scan folder
 
         bool Open() override
         {
             std::lock_guard<std::mutex> lock(mutex_);
             opens++;
-            return !fail_open;
+            if (fail_open)
+                return false;
+            if (!open_location.empty())
+                location_ = open_location;
+            return true;
         }
         void Append(const SensorChunk &chunk) override
         {
@@ -50,7 +55,7 @@ namespace dlidar::test
             return true;
         }
         bool RecoverLeftovers(bool) override { return true; }
-        std::string Location() const override { return "memory"; }
+        std::string Location() const override { return location_; }
 
         // Read after the recording finished.
         int opens = 0, closes = 0, appends = 0, room_checks = 0;
@@ -58,5 +63,6 @@ namespace dlidar::test
 
     private:
         std::mutex mutex_;
+        std::string location_ = "memory";
     };
 }

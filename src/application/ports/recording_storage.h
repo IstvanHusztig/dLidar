@@ -7,8 +7,9 @@
 namespace dlidar
 {
     // Where recordings go (docs/architecture.md). One recording at a time:
-    // Open, Append the chunks in order, Close. Append is called from the
-    // capture's writer thread.
+    // Open, Append the chunks in order, Close. Open is called on the
+    // recording's thread before the capture's writer thread starts, Append
+    // and Close on that writer thread.
     class RecordingStorage
     {
     public:
@@ -36,7 +37,9 @@ namespace dlidar
         // new recordings. False if something was found and failed.
         virtual bool RecoverLeftovers(bool move_aside) = 0;
 
-        // For messages: where the recordings are.
+        // For messages: where the recordings are; after Open, where the
+        // current (later: the last) recording is. Read on the recording's
+        // thread after Open, and before the first recording.
         virtual std::string Location() const = 0;
     };
 }

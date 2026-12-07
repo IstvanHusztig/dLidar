@@ -97,6 +97,7 @@ target_link_libraries(dlidar_journal PUBLIC dlidar_core PRIVATE PkgConfig::SYSTE
 
 # Storage adapter (src/adapters/storage): recording files; the only code that sees LASzip.
 add_library(dlidar_storage STATIC
+    src/adapters/storage/file_scan_store.cpp
     src/adapters/storage/laz_encoder.cpp
     src/adapters/storage/recovery.cpp)
 set_target_properties(dlidar_storage PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib)
@@ -119,6 +120,16 @@ target_link_libraries(dLidar dlidar_app dlidar_l2 dlidar_livox dlidar_gpio dlida
 add_dependencies(dLidar dlidar_version)
 target_include_directories(dLidar PRIVATE ${PROJECT_BINARY_DIR}/generated)
 
+# Every build writes the service executable to bin/, including builds under
+# /tmp. Keep its LASzip dependency beside it so deleting a build directory
+# cannot leave the boot service unable to load its shared library.
+set_property(TARGET dLidar APPEND PROPERTY BUILD_RPATH "$ORIGIN/lib")
+add_custom_command(TARGET dLidar POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:dLidar>/lib"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:laszip>"
+            "$<TARGET_FILE_DIR:dLidar>/lib/$<TARGET_SONAME_FILE_NAME:laszip>"
+    VERBATIM)
+
 # Tests (no sensor needed): ctest --test-dir build
 enable_testing()
 
@@ -132,6 +143,11 @@ add_executable(test_datawriter tests/adapters/storage/test_datawriter.cpp)
 set_target_properties(test_datawriter PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
 target_link_libraries(test_datawriter dlidar_l2 dlidar_storage)
 add_test(NAME datawriter COMMAND test_datawriter)
+
+add_executable(test_file_scan_store tests/adapters/storage/test_file_scan_store.cpp)
+set_target_properties(test_file_scan_store PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
+target_link_libraries(test_file_scan_store dlidar_storage)
+add_test(NAME file_scan_store COMMAND test_file_scan_store)
 
 add_executable(test_time_alignment tests/adapters/unitree_l2/test_l2_time_alignment.cpp)
 set_target_properties(test_time_alignment PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
@@ -161,7 +177,7 @@ set_target_properties(test_capture_timing PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${
 target_link_libraries(test_capture_timing dlidar_core)
 add_test(NAME capture_timing COMMAND test_capture_timing)
 
-foreach(t record_session device_control device_api wifi_setup)
+foreach(t record_session device_control device_api wifi_setup scans)
 add_executable(test_${t} tests/application/test_${t}.cpp)
 set_target_properties(test_${t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
 target_link_libraries(test_${t} dlidar_core)
@@ -178,10 +194,20 @@ set_target_properties(test_button_commands PROPERTIES RUNTIME_OUTPUT_DIRECTORY $
 target_link_libraries(test_button_commands dlidar_app)
 add_test(NAME button_commands COMMAND test_button_commands)
 
+add_executable(test_power_down tests/app/test_power_down.cpp)
+set_target_properties(test_power_down PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
+target_link_libraries(test_power_down dlidar_app)
+add_test(NAME power_down COMMAND test_power_down)
+
 add_executable(test_pairing_button_commands tests/app/test_pairing_button_commands.cpp)
 set_target_properties(test_pairing_button_commands PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
 target_link_libraries(test_pairing_button_commands dlidar_app)
 add_test(NAME pairing_button_commands COMMAND test_pairing_button_commands)
+
+add_executable(test_deferred_sensor tests/app/test_deferred_sensor.cpp)
+set_target_properties(test_deferred_sensor PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
+target_link_libraries(test_deferred_sensor dlidar_app)
+add_test(NAME deferred_sensor COMMAND test_deferred_sensor)
 
 add_executable(test_settings tests/app/test_settings.cpp)
 set_target_properties(test_settings PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)

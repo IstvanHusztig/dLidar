@@ -108,10 +108,43 @@ void TestChecks()
     std::vector<uint8_t> one = MakePointPacket(kT, 0, 0, 0, {Pt(1000, 0, 0)});
     CHECK(PointStepS(Header(one.data())) == 0.0 && DurationNs(Header(one.data())) == 0, "a single point has no step");
 }
+
+void TestConfidencePolicies()
+{
+    std::vector<LivoxLidarCartesianHighRawPoint> points;
+    for (int tag = 0; tag < 256; tag++) points.push_back(Pt(2000, 0, 0, 40, tag));
+    auto packet = MakePointPacket(kT, 0, 0, 2550, points);
+    for (auto policy : {ConfidencePolicy::Legacy, ConfidencePolicy::Low, ConfidencePolicy::Strict})
+    {
+        std::vector<PointRecord> off, filtered;
+        ParsePoints(packet.data(), kT, kDefaultFilter, false, off, policy);
+        ParsePoints(packet.data(), kT, kDefaultFilter, true, filtered, policy);
+        CHECK(off.size() == 256, "disabled retains every tag");
+        size_t index = 0;
+        for (int tag = 0; tag < 256; tag++)
+        {
+            const int fields[] = {tag & 3, (tag >> 2) & 3, (tag >> 4) & 3};
+            bool reject = false;
+            for (int c = 0; c < (policy == ConfidencePolicy::Legacy ? 2 : 3); c++)
+                reject |= fields[c] == 2 || (policy == ConfidencePolicy::Strict && fields[c] == 1);
+            if (reject) continue;
+            CHECK(index < filtered.size(), "expected retained tag %d", tag);
+            if (index < filtered.size())
+            {
+                auto &p = filtered[index++];
+                CHECK(p.sample_index == tag && p.time == off[tag].time && p.x == off[tag].x,
+                      "filter must preserve original index, time and geometry");
+            }
+        }
+        CHECK(index == filtered.size(), "exact retained set");
+    }
+}
+
 } // namespace
 
 int main()
 {
+    TestConfidencePolicies();
     TestPointUnits();
     TestLowConfidence();
     TestImu();

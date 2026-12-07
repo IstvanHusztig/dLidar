@@ -96,6 +96,62 @@ namespace dlidar
         return highest + 1;
     }
 
+    // Scan folders: each recording of the device goes into its own folder
+    // <station>-scan-<nr> inside the output directory; its files keep their
+    // names with NNNN = <nr> (docs/recording-format.md).
+    const char *const kScanFolderInfix = "-scan-";
+
+    // The folder name of scan `nr` of `station`: every character other than a
+    // letter, a digit, '-', '_' or '.' becomes '_', and so does a leading '.'.
+    inline std::string ScanFolderName(const std::string &station, int nr)
+    {
+        std::string safe = station;
+        for (char &c : safe)
+        {
+            bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                      c == '.';
+            if (!ok)
+                c = '_';
+        }
+        if (!safe.empty() && safe[0] == '.')
+            safe[0] = '_';
+        char number[16];
+        snprintf(number, sizeof number, "%04d", nr);
+        return safe + kScanFolderInfix + number;
+    }
+
+    // The scan number of a folder named <anything>-scan-<digits> (the last
+    // "-scan-" counts), else 0.
+    inline int ParseScanNumber(const std::string &name)
+    {
+        size_t at = name.rfind(kScanFolderInfix);
+        if (at == std::string::npos)
+            return 0;
+        size_t first = at + strlen(kScanFolderInfix);
+        if (first == name.size() || name.size() - first > 9)
+            return 0;
+        int nr = 0;
+        for (size_t i = first; i < name.size(); i++)
+        {
+            if (name[i] < '0' || name[i] > '9')
+                return 0;
+            nr = nr * 10 + (name[i] - '0');
+        }
+        return nr;
+    }
+
+    // The scan number for a new recording: one above the highest used in `dir`
+    // by a scan folder (any station) or by a flat recording file of older builds.
+    inline int NextScanNumber(const std::string &dir)
+    {
+        int highest = NextSessionIndex(dir) - 1;
+        std::error_code ec;
+        for (const auto &entry : std::filesystem::directory_iterator(dir, ec))
+            if (entry.is_directory(ec))
+                highest = std::max(highest, ParseScanNumber(entry.path().filename().string()));
+        return highest + 1;
+    }
+
     // Session numbers of unfinished recordings (points temp files) in `dir`, ascending.
     inline std::vector<int> LeftoverSessions(const std::string &dir)
     {
@@ -186,12 +242,16 @@ namespace dlidar
 
     inline int64_t TrimPartialCsvLine(const std::string &csv_path) { return TrimPartialLine(csv_path, kImuCsvHeader); }
 
-    // points_tempNNNN.bin since recording format 3: kPointsTempMagic, the record
-    // size (uint32) and the RecordingProfile's sensor id (uint32), then
-    // PointRecord records. Format 2 files have kPointsTempMagicV2 and 4 zero
-    // bytes in place of the id (they are all L2 recordings). A temp file
-    // without a magic is from an older build: bare 32-byte PointDLidarV1 records.
-    const char kPointsTempMagic[8] = {'d', 'L', 'p', 't', 's', 'v', '3', '\n'};
+    // points_tempNNNN.bin since recording format 3: a magic naming the format
+    // it is written in, the record size (uint32) and the RecordingProfile's
+    // sensor id (uint32), then PointRecord records. Format 4 (kPointsTempMagic)
+    // has the layout of format 3 (kPointsTempMagicV3); the magic only says
+    // which format the LAZ is labelled with. Format 2 files have
+    // kPointsTempMagicV2 and 4 zero bytes in place of the id (they are all L2
+    // recordings). A temp file without a magic is from an older build: bare
+    // 32-byte PointDLidarV1 records.
+    const char kPointsTempMagic[8] = {'d', 'L', 'p', 't', 's', 'v', '4', '\n'};
+    const char kPointsTempMagicV3[8] = {'d', 'L', 'p', 't', 's', 'v', '3', '\n'};
     const char kPointsTempMagicV2[8] = {'d', 'L', 'p', 't', 's', 'v', '2', '\n'};
     const uint64_t kPointsTempHeaderSize = 16;
 
@@ -210,7 +270,7 @@ namespace dlidar
     struct PointsTempLayout
     {
         uint32_t sensor_id = kPreFormat3SensorId; // the RecordingProfile that recorded it
-        int format_version = 3;   // the recording format it was written in (1, 2 or 3)
+        int format_version = 4;   // the recording format it was written in (1 to 4)
         bool extra = true;        // format 2 records, with the extra-bytes fields
         uint64_t data_offset = 0; // first record
         size_t record_size = sizeof(PointRecord);
@@ -237,14 +297,16 @@ namespace dlidar
         if (n > 0 && !in.read(header, (std::streamsize)n))
             return false;
         size_t m = std::min(n, sizeof kPointsTempMagic);
-        bool v3 = memcmp(header, kPointsTempMagic, m) == 0, v2 = memcmp(header, kPointsTempMagicV2, m) == 0;
-        if ((v3 || v2) && (n == kPointsTempHeaderSize || n == bytes))
+        bool v4 = memcmp(header, kPointsTempMagic, m) == 0, v3 = memcmp(header, kPointsTempMagicV3, m) == 0,
+             v2 = memcmp(header, kPointsTempMagicV2, m) == 0;
+        if ((v4 || v3 || v2) && (n == kPointsTempHeaderSize || n == bytes))
         {
             // A header cut before its sensor id holds no points; it is finished
             // as an L2 recording, whichever sensor started it.
-            layout.format_version = v3 && n >= sizeof kPointsTempMagic ? 3 : 2;
+            bool whole_magic = n >= sizeof kPointsTempMagic;
+            layout.format_version = !whole_magic ? 2 : v4 ? 4 : v3 ? 3 : 2;
             layout.sensor_id = kPreFormat3SensorId;
-            if (layout.format_version == 3 && n == kPointsTempHeaderSize)
+            if (layout.format_version >= 3 && n == kPointsTempHeaderSize)
                 memcpy(&layout.sensor_id, header + 12, sizeof layout.sensor_id);
             layout.extra = true;
             layout.data_offset = std::min<uint64_t>(bytes, kPointsTempHeaderSize);

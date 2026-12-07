@@ -17,7 +17,8 @@ namespace dlidar
     class LivoxMid360sSensor : public LidarSensor, private PacketDiagnostics
     {
     public:
-        explicit LivoxMid360sSensor(std::unique_ptr<livox::LivoxPacketSource> source, bool drop_low_confidence = false);
+        explicit LivoxMid360sSensor(std::unique_ptr<livox::LivoxPacketSource> source, bool drop_low_confidence = false,
+                                    livox::ConfidencePolicy policy = livox::ConfidencePolicy::Legacy);
 
         bool Prepare(const StopToken &stop) override { return source_->Prepare(stop); }
         SensorInfo Info() override;
@@ -35,6 +36,7 @@ namespace dlidar
     private:
         std::unique_ptr<livox::LivoxPacketSource> source_;
         bool drop_low_confidence_;
+        livox::ConfidencePolicy confidence_policy_;
         ImuReading imu_{};
         bool has_imu_ = false;
         // The IMU packets' 16-bit udp_cnt, widened to 32 bits.

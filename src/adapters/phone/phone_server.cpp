@@ -23,8 +23,9 @@ namespace dlidar::phone
     }
 
     PhoneServer::PhoneServer(const DeviceApi &api, std::shared_ptr<Mailbox> mailbox, ServerClock &clock,
-                             WifiSetup *wifi, Post post, LogReader *log)
+                             WifiSetup *wifi, Post post, LogReader *log, Scans *scans)
         : api_(api), mailbox_(std::move(mailbox)), clock_(clock), wifi_(wifi), post_(std::move(post)), log_(log),
+          scans_(scans),
           last_status_(api.Status().status)
     {
         AddCommand("hello", {}, [this](Connection &, const Request &r) {
@@ -39,6 +40,8 @@ namespace dlidar::phone
         AddCommand("info.get", {}, [this](Connection &, const Request &r) { return EncodeInfo(r.id, api_.Info()); });
         AddCommand("recording.start", {}, [this](Connection &c, const Request &r) { return RecordingCommand(c, r, true); });
         AddCommand("recording.stop", {}, [this](Connection &c, const Request &r) { return RecordingCommand(c, r, false); });
+        if (api_.CanShutdown())
+            AddCommand("system.shutdown", {}, [this](Connection &c, const Request &r) { return Shutdown(c, r); });
         if (wifi_ && post_)
         {
             AddCommand("wifi.connect", {"ssid", "security", "psk"},
@@ -48,6 +51,13 @@ namespace dlidar::phone
         }
         if (log_)
             AddCommand("log.get", {"before", "limit", "level"}, [this](Connection &, const Request &r) { return LogGet(r); });
+        if (scans_)
+        {
+            AddCommand("scans.list", {"before", "limit"}, [this](Connection &, const Request &r) { return ScansList(r); });
+            AddCommand("scans.rename", {"name", "new_name"},
+                       [this](Connection &c, const Request &r) { return ScansRename(c, r); });
+            AddCommand("scans.delete", {"name"}, [this](Connection &c, const Request &r) { return ScansDelete(c, r); });
+        }
     }
 
     // log.get (openspec phone-link-logs, design D2, D8): one bounded page,
@@ -70,6 +80,72 @@ namespace dlidar::phone
         {
             return EncodeError(r.id, kUnavailable, e.what());
         }
+    }
+
+    // scans.list (openspec phone-scans): one page, read inline; not printed.
+    std::string PhoneServer::ScansList(const Request &r)
+    {
+        ScanQuery query;
+        std::string message;
+        if (!DecodeScansListArgs(r, query, message))
+            return EncodeError(r.id, kBadRequest, message);
+        ScanPage page;
+        std::optional<std::string> active;
+        if (!scans_->List(query, page, active, message))
+            return EncodeError(r.id, kBadRequest, message);
+        return EncodeScanPage(r.id, page, active);
+    }
+
+    // scans.rename / scans.delete: done inline, the answer follows when the
+    // folder is renamed or gone. One console line each; a refusal for the
+    // scan being recorded is a warning, so log.get shows it as one.
+    std::string PhoneServer::ScansRename(Connection &c, const Request &r)
+    {
+        std::vector<std::string> v;
+        std::string message;
+        if (!DecodeStringArgs(r, {"name", "new_name"}, v, message))
+            return EncodeError(r.id, kBadRequest, message);
+        Scans::Outcome o = scans_->Rename(v[0], v[1], message);
+        if (o != Scans::Outcome::Ok)
+            return ScanError(c, r, "rename", v[0], o, message);
+        std::cout << c.Kind() << ": rename " << Printable(v[0]) << " -> " << Printable(v[1]) << std::endl;
+        return EncodeEmptyResult(r.id);
+    }
+
+    std::string PhoneServer::ScansDelete(Connection &c, const Request &r)
+    {
+        std::vector<std::string> v;
+        std::string message;
+        if (!DecodeStringArgs(r, {"name"}, v, message))
+            return EncodeError(r.id, kBadRequest, message);
+        Scans::Outcome o = scans_->Delete(v[0], message);
+        if (o != Scans::Outcome::Ok)
+            return ScanError(c, r, "delete", v[0], o, message);
+        std::cout << c.Kind() << ": delete " << Printable(v[0]) << std::endl;
+        return EncodeEmptyResult(r.id);
+    }
+
+    std::string PhoneServer::ScanError(Connection &c, const Request &r, const char *what, const std::string &name,
+                                       Scans::Outcome outcome, const std::string &error)
+    {
+        switch (outcome)
+        {
+        case Scans::Outcome::Busy:
+            std::cerr << "WARNING: " << c.Kind() << ": " << what << " of " << Printable(name)
+                      << " refused, it is being recorded" << std::endl;
+            return EncodeError(r.id, kBusy, Printable(name) + " is being recorded or saved; try again when it is idle");
+        case Scans::Outcome::NotFound:
+            return EncodeError(r.id, kNotFound, "no scan named " + Printable(name));
+        case Scans::Outcome::Exists:
+            return EncodeError(r.id, kExists, "a scan with that name exists");
+        case Scans::Outcome::BadName:
+            return EncodeError(r.id, kBadRequest, error);
+        case Scans::Outcome::Ok:
+        case Scans::Outcome::Failed:
+            break;
+        }
+        std::cerr << "WARNING: " << c.Kind() << ": " << what << " of " << Printable(name) << " failed: " << error << std::endl;
+        return EncodeError(r.id, kUnavailable, error);
     }
 
     // wifi.connect (openspec phone-link-wifi, design D7): WifiSetup checks
@@ -157,6 +233,18 @@ namespace dlidar::phone
         else
             std::cout << c.Kind() << ": " << what << " ignored, " << StateName(res.state_seen) << std::endl;
         return EncodeCommandResult(r.id, res.accepted, res.state_seen);
+    }
+
+    // system.shutdown (openspec phone-shutdown): accepted at once; any
+    // recording is saved first and the power-off follows in the background.
+    std::string PhoneServer::Shutdown(Connection &c, const Request &r)
+    {
+        bool accepted = api_.Shutdown();
+        if (accepted)
+            std::cout << c.Kind() << ": shutdown, saving any recording and powering down" << std::endl;
+        else
+            std::cout << c.Kind() << ": shutdown ignored, one is already under way" << std::endl;
+        return EncodeShutdownResult(r.id, accepted);
     }
 
     void PhoneServer::AddCommand(const std::string &name, std::vector<std::string> args,

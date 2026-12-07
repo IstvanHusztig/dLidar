@@ -9,6 +9,7 @@
 #include "domain/timing/time_alignment.h"
 
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -76,6 +77,11 @@ namespace dlidar
         AxisMap mount_;
         PointFilter filter_;
         int64_t zero_ns_ = 0;
+        bool zero_set_ = false;
+        std::optional<int64_t> last_point_ns_;
+        std::optional<int64_t> last_imu_ns_;
+        // Bound on tolerable UDP reordering, not an IMU/LiDAR time offset.
+        static constexpr int64_t kMaxReorderNs = 50000000;
         std::vector<ImuReading> readings_;
         std::vector<PointRecord> cloud_;
         std::vector<PacketTiming> log_;
@@ -86,6 +92,11 @@ namespace dlidar
             sensor_.TakeImu(readings_);
             for (const ImuReading &r : readings_)
             {
+                if (timeline_.ActiveMode() == ImuTimeline::Mode::Sensor && last_imu_ns_ &&
+                    r.stamp_ns < *last_imu_ns_ &&
+                    (long double)*last_imu_ns_ - r.stamp_ns > kMaxReorderNs)
+                    throw std::runtime_error("IMU sensor clock moved backwards by more than 50 ms; recording stopped");
+                if (!last_imu_ns_ || r.stamp_ns > *last_imu_ns_) last_imu_ns_ = r.stamp_ns;
                 // m/s^2 -> g, then the mount (select and negate only, so the
                 // order does not change a bit).
                 float accel_g[3], accel[3], gyro[3];
@@ -116,8 +127,18 @@ namespace dlidar
             if (info.count == 0)
                 return;
 
-            if (zero_ns_ == 0) // set before converting this packet, so its first point is at 0
+            if (last_point_ns_ && info.first_ns <= *last_point_ns_)
+            {
+                if ((long double)*last_point_ns_ - info.first_ns > kMaxReorderNs)
+                    throw std::runtime_error("LiDAR sensor clock moved backwards by more than 50 ms; recording stopped");
+                return; // duplicate or late packet: log it, but do not append backward point times
+            }
+            if (!zero_set_)
+            {
                 zero_ns_ = info.first_ns;
+                zero_set_ = true;
+            }
+            last_point_ns_ = info.first_ns;
             cloud_.clear();
             sensor_.ConvertPoints(zero_ns_, filter_, cloud_);
             for (PointRecord p : cloud_)

@@ -32,7 +32,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 
 ```
 ← {"event":"progress","seq":5,"data":{"chunks":12,"points":168000}}
-← {"event":"state","seq":9,"dropped":3,"data":{"state":"idle","chunks":40,"points":560000,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
+← {"event":"state","seq":9,"dropped":3,"data":{"state":"idle","chunks":40,"points":560000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ```
 
 ## Ordering and ids
@@ -46,9 +46,9 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 → {"v":1,"id":5,"cmd":"info.get"}
 → this is not JSON
 → {"v":1,"id":6,"cmd":"hello"}
-← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":3,"protocol":1}}
+← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":4,"protocol":1}}
 ← {"id":null,"ok":false,"error":{"code":"bad_request","message":"not valid JSON"}}
-← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","wifi.connect","wifi.status","log.get"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ## Events and gaps
@@ -65,8 +65,10 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 | `bad_request` | not JSON, not an object, `v`/`id`/`cmd` missing or of the wrong type or range, `args` not an object, an argument the command does not define (the message names it) | the request's id, or `null` if none could be read |
 | `unknown_command` | `cmd` is not a command of this server | the request's id |
 | `unsupported_version` | `v` is not 1; the error carries `"supported":[1]` | the request's id |
-| `busy` | not now: `recording.start` while the last recording is still being saved (`finalizing`), try again once the state is `idle`; `wifi.connect` while another Wi-Fi join is running, try again after its result | the request's id |
-| `unavailable` | `log.get`: the scanner's log cannot be read (the message says why) | the request's id |
+| `busy` | not now: `recording.start` while the last recording is still being saved (`finalizing`), try again once the state is `idle`; `wifi.connect` while another Wi-Fi join is running, try again after its result; `scans.rename` / `scans.delete` of the scan being recorded or saved | the request's id |
+| `unavailable` | `log.get`: the scanner's log cannot be read; `scans.rename` / `scans.delete`: the file system refused (the message says why) | the request's id |
+| `not_found` | `scans.rename` / `scans.delete`: no scan folder with that name | the request's id |
+| `exists` | `scans.rename`: the new name is taken | the request's id |
 | `too_large` | a line over 4096 bytes | `null` |
 | `too_many_clients` | another client is already connected; the connection is then closed | `null` |
 
@@ -88,7 +90,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 
 ```
 → {"v":1,"id":1,"cmd":"hello"}
-← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","wifi.connect","wifi.status","log.get"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ### `status.get`
@@ -98,7 +100,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 | `state` | `idle`, `preparing` (sensor start-up), `recording`, `finalizing` (files being finished) or `error`. `error` lasts until the next recording starts; a start is accepted in `error` as in `idle`. |
 | `chunks`, `points` | of the current or last recording (unsigned 64-bit for `points`) |
 | `last_ok` | the last finished recording was saved completely; `true` before the first recording |
-| `location` | the absolute path of the output directory, never empty |
+| `location` | an absolute path, never empty: the scan folder of the current recording from Recording on, and of the last one afterwards (`/home/pi/PointCloudDump/dLidar-scan-0007`); the output directory before the first recording since dLidar started |
 | `free_bytes` | free space there, or `null` if it cannot be read |
 | `warnings` | the current or last recording's warnings (`kind`, `text`), at most the 16 newest, emptied when a recording starts. The reason for `error` is among them. |
 | `summary` | the last recording's summary (as in the `summary` event), or `null` |
@@ -123,7 +125,7 @@ The state is never older than a `state` event the client already received.
 
 ```
 → {"v":1,"id":3,"cmd":"info.get"}
-← {"id":3,"ok":true,"result":{"version":"0e1e413-dirty","sensor":"livox_mid360s","sensor_model":"livox_mid360s","recording_format":3,"protocol":1,"hostname":"dlidar-01"}}
+← {"id":3,"ok":true,"result":{"version":"0e1e413-dirty","sensor":"livox_mid360s","sensor_model":"livox_mid360s","recording_format":4,"protocol":1,"hostname":"dlidar-01"}}
 ```
 
 ### `recording.start`
@@ -164,6 +166,24 @@ Stops the running recording, as a short press of the record button does in `prep
 ```
 
 Every client may send both commands: the bonded phone over BLE and a local socket client. They are handled one at a time with the record button, so a stop from the phone and a button press at the same moment save the recording once. dLidar prints one line per command (`phone: start`, `local client: stop ignored, idle`).
+
+### `system.shutdown`
+
+Powers the scanner off, as holding the record button for 5 s does. No arguments. Listed in `hello` only when the scanner can power off (the device; not in tests or tools without power control); otherwise it is an `unknown_command`.
+
+A recording that is `preparing`, `recording` or `finalizing` is not refused: it is stopped (a start-up abandoned) and saved completely first, and its `state` events (`finalizing`, `idle`) are still sent. The power-off follows at least 2 s after the answer, so the answer leaves over BLE before the link goes down; with a long save, it follows once the recording is saved. No event follows for the shutdown itself; the link simply ends.
+
+| Answer | When |
+|---|---|
+| `accepted:true` | the shutdown starts |
+| `accepted:false` | a shutdown is already under way; nothing new starts |
+
+```
+→ {"v":1,"id":9,"cmd":"system.shutdown"}
+← {"id":9,"ok":true,"result":{"accepted":true}}
+```
+
+When the system refuses the power-off (the polkit rule `systemd/50-dlidar-poweroff.rules` is not installed), dLidar prints a warning to its log (`log.get`) and keeps running, and a later `system.shutdown` is accepted again. dLidar prints `phone: shutdown, saving any recording and powering down`. Once the Pi has halted, its status LED is off and the Pi's own green activity LED stops flashing; then the power can be cut.
 
 ### `wifi.connect`
 
@@ -263,6 +283,46 @@ A page always fits the 16384-byte message limit, and one request reads a bounded
 
 dLidar prints nothing for `log.get`, so reading the log adds no lines to it.
 
+### `scans.list`
+
+The recordings on the scanner: every folder directly in the output directory (`~/PointCloudDump/`) whose name does not start with `.`. That is every scan folder (`<station>-scan-<nr>`, renamed or not) and the `recovered_<time>` folders of older builds; never files. Newest first: by `modified` (the folder's modification time, which changes while its files are written), then by name. Arguments, both optional: `limit` (1 to 50, default 20) and `before` (a page's `more`, to read the next page). An answer is at most 16 KiB; it may hold fewer than `limit` entries (long names), and then `more` continues where it stopped. `more` is `null` on the last page. A cursor stays valid when scans are renamed or deleted in between.
+
+| Field | |
+|---|---|
+| `name` | the folder's name, the argument for `scans.rename` and `scans.delete` |
+| `modified` | the folder's modification time, Unix seconds (the Pi's clock) |
+| `bytes` | the size of the files in it |
+| `recording` | `true` for the scan being recorded or saved (state `recording` or `finalizing`); it cannot be renamed or deleted then |
+
+```
+→ {"v":1,"id":20,"cmd":"scans.list","args":{"limit":2}}
+← {"id":20,"ok":true,"result":{"scans":[{"name":"dLidar-scan-0004","modified":1796640423,"bytes":50245586,"recording":true},{"name":"Cave entrance","modified":1796640401,"bytes":18600088,"recording":false}],"more":"1796640401/Cave entrance"}}
+→ {"v":1,"id":21,"cmd":"scans.list","args":{"before":"1796640401/Cave entrance","limit":2}}
+← {"id":21,"ok":true,"result":{"scans":[{"name":"dLidar-scan-0002","modified":1796640375,"bytes":43239561,"recording":false}],"more":null}}
+```
+
+### `scans.rename`
+
+Renames a scan folder: arguments `name` (as listed) and `new_name`, both required. Only the folder is renamed; the files in it keep their names (`lidar0007.laz`, …). `new_name` is 1 to 255 bytes of UTF-8 (the app sends NFC), without `/`, without control characters (U+0000–U+001F, U+007F–U+009F) and not starting with `.`; everything else is allowed, spaces, emoji and `: * ? " < > | \` included, and is used as it is (no trimming). The name goes to the file system as it is, never through a shell, and the log line replaces control characters with `?`. The scanner numbers new scans only by folders named `<anything>-scan-<digits>`, so a folder renamed to another name no longer counts, and a later scan may get its number again (the folder names stay distinct). The answer is `{}` once the folder is renamed. Errors: `not_found`, `exists`, `bad_request` (a name not allowed, or one that would leave the output directory), `busy` (the scan is being recorded or saved; written to the log as a warning).
+
+```
+→ {"v":1,"id":22,"cmd":"scans.rename","args":{"name":"dLidar-scan-0003","new_name":"Cave entrance"}}
+← {"id":22,"ok":true,"result":{}}
+→ {"v":1,"id":23,"cmd":"scans.rename","args":{"name":"dLidar-scan-0002","new_name":"Cave entrance"}}
+← {"id":23,"ok":false,"error":{"code":"exists","message":"a scan with that name exists"}}
+```
+
+### `scans.delete`
+
+Deletes a scan folder with everything in it, permanently: argument `name`, required. The answer is `{}` once the folder is gone (milliseconds; up to about a second for a large point cloud on the SD card). Errors: `not_found`, `bad_request` (a name that would leave the output directory), `busy` (the scan is being recorded or saved; written to the log as a warning), `unavailable` (the file system refused). dLidar prints `phone: delete <name>` (and `phone: rename <name> -> <new name>`).
+
+```
+→ {"v":1,"id":24,"cmd":"scans.delete","args":{"name":"dLidar-scan-0004"}}
+← {"id":24,"ok":false,"error":{"code":"busy","message":"dLidar-scan-0004 is being recorded or saved; try again when it is idle"}}
+→ {"v":1,"id":25,"cmd":"scans.delete","args":{"name":"dLidar-scan-0002"}}
+← {"id":25,"ok":true,"result":{}}
+```
+
 ## Events
 
 | Event | `data` |
@@ -278,18 +338,18 @@ A whole recording, as a connected client sees it:
 
 ```
 ← {"event":"state","seq":1,"data":{"state":"preparing","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
-← {"event":"state","seq":2,"data":{"state":"recording","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
+← {"event":"state","seq":2,"data":{"state":"recording","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ← {"event":"progress","seq":3,"data":{"chunks":14,"points":196000}}
 ← {"event":"warning","seq":4,"data":{"kind":"lens_dirty","text":"The lens is 7% dirty; clean it."}}
 ← {"event":"progress","seq":5,"data":{"chunks":28,"points":392000}}
-← {"event":"state","seq":6,"data":{"state":"finalizing","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
+← {"event":"state","seq":6,"data":{"state":"finalizing","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ← {"event":"summary","seq":7,"data":{"imu_mode":"sensor","decision":"sensor stamps increase, evenly spaced, host rate","imu_in":10000,"imu_out":10000,"lost_samples":0}}
-← {"event":"state","seq":8,"data":{"state":"idle","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
+← {"event":"state","seq":8,"data":{"state":"idle","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ```
 
 ## Results that come later
 
-Used by `wifi.connect`. `recording.start` and `recording.stop` are not of this kind: their answer is final, and the `state` events show what follows. A command whose result takes time answers `{"accepted":true}` at once; the result comes later as event `result`, with `op` (that request's id) at the top level and `ok` plus `result` or `error` as in a response, and no `data`. It goes only to the connection that sent the request and is never left out; if that connection is lost first, the result is lost, and the command's status query gives the outcome.
+Used by `wifi.connect`. `recording.start`, `recording.stop` and `system.shutdown` are not of this kind: their answer is final, and the `state` events show what follows. A command whose result takes time answers `{"accepted":true}` at once; the result comes later as event `result`, with `op` (that request's id) at the top level and `ok` plus `result` or `error` as in a response, and no `data`. It goes only to the connection that sent the request and is never left out; if that connection is lost first, the result is lost, and the command's status query gives the outcome.
 
 ```
 → {"v":1,"id":12,"cmd":"wifi.connect","args":{"ssid":"Home","psk":"secret123","security":"wpa2-psk"}}
