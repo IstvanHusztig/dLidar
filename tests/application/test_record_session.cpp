@@ -315,7 +315,7 @@ void TestRecordingIdentity()
         RecordSession session(sensor, storage, events, config);
         CHECK(session.Run(StopToken()), "run failed");
         std::string report = storage.chunks.empty() ? std::string() : storage.chunks.back().timing_report;
-        const std::string head = "{\n  \"recording_format_version\": 3,\n  \"sensor_model\": \"fake_sensor\",\n";
+        const std::string head = "{\n  \"recording_format_version\": 4,\n  \"sensor_model\": \"fake_sensor\",\n";
         CHECK(report.compare(0, head.size(), head) == 0, "%s", report.substr(0, 120).c_str());
         bool has = report.find("\"imu_position_m\"") != std::string::npos;
         CHECK(has == with_position, "imu_position_m present %d, expected %d", has, with_position);

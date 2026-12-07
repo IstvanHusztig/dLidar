@@ -170,8 +170,8 @@ bool CsvIsClean(const std::string &path, size_t *rows_out, std::string *why)
 
 // Reads lidar0001.laz in dir and checks it against Point(i): the standard
 // fields always, the extra bytes from format 2 on, the format in
-// generating_software and (format 3) the L2's system identifier.
-uint64_t CheckLaz(const std::string &dir, uint64_t expected_total, int format = 3)
+// generating_software and (from format 3) the L2's system identifier.
+uint64_t CheckLaz(const std::string &dir, uint64_t expected_total, int format = 4)
 {
     const bool extra = format >= 2;
     uint64_t index = 0;
@@ -380,6 +380,15 @@ void TestLeftoverTempConverted(int format)
             bin.write(header, sizeof header);
         }
         else if (format == 3)
+        {
+            // A leftover of a format 3 build: the same layout, its own magic.
+            std::ostringstream h;
+            WritePointsTempHeader(h, kRecordingProfile.sensor_id);
+            std::string header = h.str();
+            memcpy(&header[0], kPointsTempMagicV3, sizeof kPointsTempMagicV3);
+            bin << header;
+        }
+        else if (format == 4)
             WritePointsTempHeader(bin, kRecordingProfile.sensor_id);
         for (int64_t i = 0; i < 25000; i++)
         {
@@ -620,7 +629,7 @@ void TestRecordingInfo()
     info.work_mode = 0;
     std::string report = "{\n  \"format_version\": 1,\n  \"imu_time_source\": \"sensor\"\n}\n";
     std::string j = AddRecordingInfo(report, info);
-    CHECK(j.find("\"recording_format_version\": 3,\n  \"sensor_model\": \"unknown\",\n") != std::string::npos, "%s",
+    CHECK(j.find("\"recording_format_version\": 4,\n  \"sensor_model\": \"unknown\",\n") != std::string::npos, "%s",
           j.c_str());
     CHECK(j.find("imu_position_m") == std::string::npos, "no IMU position unless the sensor gives one: %s", j.c_str());
     CHECK(j.find("\"lidar_firmware_version\": \"2.3.\\\"4\\\"\",") != std::string::npos, "%s", j.c_str());
@@ -874,6 +883,7 @@ int main()
     TestLeftoverTempConverted(1);
     TestLeftoverTempConverted(2);
     TestLeftoverTempConverted(3);
+    TestLeftoverTempConverted(4);
     TestLeftoverOtherSensor();
     TestSessionNumbering();
     TestTimingFiles();

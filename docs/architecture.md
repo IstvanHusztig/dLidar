@@ -98,6 +98,7 @@ Enforcement:
 **App (`src/app/`)**
 - `main.cpp`: CLI flags, the settings, recovery of leftovers, building the adapters (also the phone link with its `[phone]` settings, and `NmcliWifi` with `WifiSetup` for it; the Wi-Fi adapter is stopped before the phone link). Service mode (default, `systemd/dlidar.service`): waits for the button until a signal, with the optional pairing button (a second `ButtonInput`; a busy line only warns); `--once`: one recording at once.
 - `button_commands.h`: what a short and a long press do (start/stop by state; save, then `PowerOff()` from `power.cpp`).
+- `deferred_sensor.h`: `DeferredSensor`, the `LidarSensor` the controller gets: it opens the real adapter (SDK connection) on the recording worker in each `Prepare` and closes it after `Stop`, keeping the stopped adapter until the next `Prepare` because finalizing still reads its packet diagnostics. So the service starts and waits for the button even when the sensor is off or unreachable; each recording gets a fresh connection, also after a failed start or a sensor restart.
 - `power_down.h`: `SaveAndPowerOff` (stop and save any recording, then `PowerOff()`; the warning on a refusal), shared by the long press and `PowerDown`, the `PowerControl` for the phone's `system.shutdown` (own thread, power-off at least 2 s after the request, one at a time).
 - `pairing_button_commands.h`: what the pairing button does (short: `OpenPairingWindow(false)`; 5 s: `OpenPairingWindow(true)`, forget first; without a phone link a warning).
 - `settings.h/.cpp`: the settings file `dlidar.toml` in the project root (`--config PATH`), a strict TOML subset: which sensor, its endpoints and mount, the button, LED and pairing button pins (all different), the Mid-360S IMU setting, the IMU time mode. Unknown keys and bad values stop the start with the line number. The keys are listed in `docs/manual.html` ("Settings").
@@ -141,6 +142,21 @@ The phone link is an output and an input channel: `PhoneEvents` runs on the hub'
 
 Threads: the controller's worker runs the recordings (capture loop, `CaptureTiming`, the events of the recording) and each recording has a writer thread (storage, storage warnings). The sensor is only used by the worker and the storage, after its `Open()` and `Location()` on the worker, only by the writer. The chunk queue between them is not bounded, since dropping chunks would break the recording; past 50 waiting chunks a warning is sent.
 
+### Capture integrity and confidence filtering
+
+CaptureTiming has an explicit initialized flag for zero timestamps. Duplicate
+or reordered point packets up to 50 ms old stay in packet diagnostics but do not
+append points. Larger backward point-clock jumps stop capture; backward IMU
+jumps over 50 ms stop it when sensor timing is active. Host fallback policy and
+normal timestamps are unchanged. This guard does not detect every forward
+clock discontinuity or sub-50-ms reset.
+
+RecordSession catches capture faults before normal finalization, preserving the
+valid partial chunk and pending IMU and ending in Error. ChunkAssembler also
+cuts at 2048 packets to bound buffers when all points are filtered. Livox rejects
+nonfinite IMU readings before handing them to the core. Confidence policies and
+raw tag diagnostics belong to the Livox adapter; the core has no tag knowledge.
+
 ## Recordings are byte-identical
 
 The restructure changed no output. `tools/golden_replay.sh` replays a packet log through a base revision and the working tree and compares every file and the console log; the base was `36ecead`, the commit before the restructure. Since recording format 3 (`docs/recording-format.md`) the default base is `c6174f1`. Rules that keep this true:
@@ -149,6 +165,7 @@ The restructure changed no output. `tools/golden_replay.sh` replays a packet log
 - The L2 conversion keeps its sequential angle accumulation and float `std::sin`/`std::cos`.
 - The time zero rule: the stamp of the first point packet that has points, set before that packet is converted, even if all its points are filtered out.
 - The order of work within a packet is fixed: log record, state row, points, IMU released by the point packet. `ChunkReady` is checked after every packet.
+- A point packet whose first point time is not after the last packet's (a duplicate or reorder up to 50 ms) is logged and gets its state row, but is neither converted nor fed to the timeline.
 
 ## SOLID
 
@@ -185,23 +202,10 @@ No core change is needed; `tests/application/fake_sensor.h` is a minimal example
 
 - The timing report JSON is built in the domain (`ImuTimeline::Report`, `AddRecordingInfo`). It belongs in a storage serializer, but moving it risks byte changes.
 - `ContinuousDataWriter` still emits the timestamp-order warnings itself.
+- `CaptureTiming` also holds the clock-integrity guard (reorder and backward-jump detection); a small `ClockGuard` in the domain would keep it single-purpose.
+- With confidence filtering on (the shipped `dlidar.toml`), a Mid-360S point packet with a version other than 0 or non-zero reserved header bytes ends the recording in Error, and so does one non-finite IMU sample: the bring-up check of the real firmware's headers (openspec `capture-integrity-livox-filter`) is still open.
 - `PointRecord` and the LAZ extra bytes keep the L2's layout (such as `raw_range` as uint16 mm); since format 3 each sensor defines what they mean (`RecordingProfile`, the Mid-360S puts distance and azimuth/elevation there). A sensor with other per-point data needs a new format.
 - The Mid-360S's lens/window status (HMS code 0x0104) is not read: the port's `LensDirtiness()` is a percentage, the Mid-360S gives a warning level.
 - `LidarSensor` has no IMU-clock capability yet. A sensor whose IMU is on another clock relies on the auto mode's fallback.
 - Removing or listing saved Wi-Fi networks (`wifi.forget`), and a live stream of new log lines. Today it serves protocol v1 (status, info, start, stop, Wi-Fi setup, the log) over the local socket and Bluetooth LE; any bonded phone may command (no per-phone allow-list).
 - The signal stop flag stays set once raised, so it ends every later recording too. Right for both modes: a signal ends the service.
-
-### Capture integrity and confidence filtering (2026-11-13)
-
-CaptureTiming has an explicit initialized flag for zero timestamps. Duplicate
-or reordered point packets up to 50 ms old stay in packet diagnostics but do not
-append points. Larger backward point-clock jumps stop capture; backward IMU
-jumps over 50 ms stop it when sensor timing is active. Host fallback policy and
-normal timestamps are unchanged. This guard does not detect every forward
-clock discontinuity or sub-50-ms reset.
-
-RecordSession catches capture faults before normal finalization, preserving the
-valid partial chunk and pending IMU and ending in Error. ChunkAssembler also
-cuts at 2048 packets to bound buffers when all points are filtered. Livox rejects
-nonfinite IMU readings before handing them to the core. Confidence policies and
-raw tag diagnostics belong to the Livox adapter; the core has no tag knowledge.

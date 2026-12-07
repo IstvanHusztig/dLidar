@@ -2,7 +2,7 @@
 
 What a dLidar recording contains, field by field, for each supported sensor: the Unitree L2 and the Livox Mid-360S. Where the sensors differ, the tables have a column per sensor. The Mid-360S values are produced by its adapter (`src/adapters/livox_mid360s/`); see `docs/livox_mid360s.md`. It is written for the dMapper side (odometry, mapping and the planned intensity normalization). Source references are `file:line` in this repo.
 
-**Effect on dMapper:** every format so far only adds data. The files dMapper reads (`lidarNNNN.laz`, `imuNNNN.csv`) keep their names, standard LAS fields, units, axes, time base and CSV text; format 3 adds only header identification and `timingNNNN.json` keys. A Mid-360S recording has the same files, units, axes and timestamp rules as an L2 recording.
+**Effect on dMapper:** every format so far only adds data. The files dMapper reads (`lidarNNNN.laz`, `imuNNNN.csv`) keep their names, standard LAS fields, units, axes, time base and CSV text; format 3 adds only header identification and `timingNNNN.json` keys, format 4 only Mid-360S diagnostics (a `timingNNNN.json` key and `packetstateNNNN.tsv` columns). A Mid-360S recording has the same files, units, axes and timestamp rules as an L2 recording.
 
 **Recording format versions** (`kRecordingFormatVersion`, `src/domain/recording/recording_info.h`):
 
@@ -11,6 +11,7 @@ What a dLidar recording contains, field by field, for each supported sensor: the
 | 1 | Everything before the LAZ extra bytes. It is not written anywhere: a file with no `recording_format_version` key is format 1. |
 | 2 | LAZ extra bytes (`range`, `raw_range`, `sample_index`, `packet_seq`, `alpha`, `theta`), `packetstateNNNN.tsv`, the sensor and software versions in `timingNNNN.json`, the format in the LAZ `generating_software`, and a header on `points_tempNNNN.bin`. **Additions only:** every format 1 field keeps its value, type and position. |
 | 3 | The sensor that made the recording: `sensor_model` (and, when known, `imu_position_m`) in `timingNNNN.json`, the LAZ `system_identifier`, extra-byte descriptions from the sensor (names, types and layout unchanged), and the sensor id in the `points_tempNNNN.bin` header. **Additions only:** for the same L2 packets, every LAZ point record (standard fields and extra bytes), the IMU CSV and the packet log are identical to format 2. |
+| 4 | The Mid-360S confidence diagnostics: `point_confidence_filter` in `timingNNNN.json` and nine columns appended to the Mid-360S `packetstateNNNN.tsv` (below); the points temp magic `dLptsv4\n` (same layout as format 3). **Additions only:** for the same L2 packets, every file is identical to format 3 except the version number in `timingNNNN.json` and the LAZ `generating_software` (checked with `tools/golden_replay.sh 12a41e6` and `tools/verify_recording_format.py`). |
 
 Each sensor adapter describes its recordings with a `RecordingProfile` (`src/domain/recording/recording_profile.h`): sensor id, `sensor_model`, LAS system identifier, extra-byte descriptions and packetstate header. The L2's is `l2::kRecordingProfile` (`src/adapters/unitree_l2/l2_packet_state.h`), sensor id 1.
 
@@ -19,7 +20,7 @@ Each sensor adapter describes its recordings with a `RecordingProfile` (`src/dom
 Each recording of the device is in its own folder `/home/$USER/PointCloudDump/<station>-scan-<nr>/`, for example `dLidar-scan-0007/`:
 
 - `<station>` is the scanner's station name, the `[phone] name` setting (the name it advertises over Bluetooth, default `dLidar`). Every character other than a letter, a digit, `-`, `_` or `.` becomes `_`, and so does a leading `.` (`"Cave/Unit 2"` gives `Cave_Unit_2-scan-0012`).
-- `<nr>` is the scan number, at least 4 digits: one above the highest number used in `PointCloudDump/` by any `*-scan-<nr>` folder (whatever its station name) or by a flat recording file of an older build, so a number is never used twice, also after renaming the station (`NextScanNumber`, `ScanFolderName`, `src/adapters/storage/recording_files.h`).
+- `<nr>` is the scan number, at least 4 digits: one above the highest number used in `PointCloudDump/` by any `*-scan-<nr>` folder (whatever its station name) or by a flat recording file of an older build, so renaming the station does not restart the numbering (`NextScanNumber`, `ScanFolderName`, `src/adapters/storage/recording_files.h`). Only folders of that pattern count: when the highest-numbered scan is renamed to another name or deleted (the phone's `scans.rename` / `scans.delete`), its number is free again and the next scan may take it, so two folders can hold a `lidar0007.laz`. Folder names never repeat.
 - The folder is created with the files, once the sensor has started; a failed start leaves no folder.
 
 The files in the folder share the session number NNNN = `<nr>`, so a file copied out of its folder still names its scan. Recordings of builds before the scan folders are directly in `PointCloudDump/`, numbered by the next free number (`NextSessionIndex`); they stay there. The replay tools (`replay_capture`, `tools/golden_replay.sh`) still write flat. The layout is not part of the recording format: the format version did not change with it.
@@ -27,8 +28,8 @@ The files in the folder share the session number NNNN = `<nr>`, so a file copied
 | File | Since | Content |
 |---|---|---|
 | `lidarNNNN.laz` | 1 | Point cloud (see below). |
-| `imuNNNN.csv` | 1 | IMU samples. **Unchanged in formats 2 and 3.** |
-| `timingNNNN.json` | 1 | How the times were made, plus the recording keys (formats 2 and 3). |
+| `imuNNNN.csv` | 1 | IMU samples. **Unchanged in formats 2 to 4.** |
+| `timingNNNN.json` | 1 | How the times were made, plus the recording keys (formats 2 to 4). |
 | `packetsNNNN.bin` | 1 | Arrival time and sensor stamp of every packet (diagnostics, `bin/replay_packets`). Unchanged. |
 | `packetstateNNNN.tsv` | 2 | One row per point packet with the sensor's own diagnostics columns (L2: state, calibration and angle parameters; Mid-360S: see below). |
 | `points_tempNNNN.bin` | 1 | Exists only while recording; the crash-recovery source of the LAZ. |
@@ -67,7 +68,7 @@ LAS 1.2, point format 1, written through the LASzip DLL API (`WriteLazChunk`, `s
 
 Which points are written:
 - **L2:** a point is dropped if `ranges[j]` is 0, if it is outside the packet's `range_min`/`range_max`, if the range is below 0.1 m or above 100 m, or if the intensity is below 5 (`l2::kDefaultFilter`, applied in `l2::ParsePoints` and again by `CaptureTiming`).
-- **Mid-360S:** a point is dropped if its range is below 0.1 m (the blind zone) or above 100 m; no intensity floor. With `drop_low_confidence = true` also the points whose tag marks them low confidence (glued objects, rain/fog/dust).
+- **Mid-360S:** a point is dropped if its range is below 0.1 m (the blind zone) or above 100 m; no intensity floor. With `drop_low_confidence = true` also the points the `confidence_policy` rejects by their tag: `legacy` (the default for settings without a policy) low glued objects or rain/fog/dust; `low` (the shipped `dlidar.toml`) low in any of the three fields; `strict` also medium in any field. The policy used is `point_confidence_filter` in `timingNNNN.json` (from format 4).
 
 ### Extra bytes (from format 2)
 
@@ -100,7 +101,11 @@ Their meaning on the **Mid-360S** (same names, types and bytes; descriptions fro
 
 ## `packetstateNNNN.tsv` (from format 2)
 
-The columns are the sensor's own (its `RecordingProfile::packet_state_header`). The Mid-360S's are listed in `docs/livox_mid360s.md`. The L2's:
+The columns are the sensor's own (its `RecordingProfile::packet_state_header`). The Mid-360S's are listed in `docs/livox_mid360s.md`; read the columns by their header names.
+
+**Mid-360S columns appended in format 4**, after its nine format 3 columns, in this order: `rejected_confidence`, `low_glue`, `low_dust`, `low_other`, `medium_glue`, `medium_dust`, `medium_other`, `header_reserved_hex`, `tags_hex`. `low_confidence` keeps its format 3 meaning (low glued objects or rain/fog/dust). The category counts can overlap; `rejected_confidence` is the union the active policy rejected, counted **before** the range and intensity filter, not the total of discarded points. Counts and tags describe the unfiltered Cartesian-high packet; other point types have zero counts and `tags_hex` `-` (as an empty packet). `tags_hex` has two lowercase hex digits per sample, indexed by `sample_index`; pair `packet_seq` with the stamp where counters wrap. `header_reserved_hex` keeps all twelve reserved header bytes (24 hex digits). These columns add about 0.4 MB/s to the TSV at the Mid-360S point rate. With filtering on, the LAZ has fewer points; the coordinates of rejected points cannot be recovered from the tags, so record with filtering off for a baseline.
+
+The L2's:
 
 Tab-separated, one header line, then one row per point packet received while recording, in arrival order. Packets that contributed no point are included. The rows are built by `MakePointPacketState` / `AppendPacketStateRow` (`src/adapters/unitree_l2/l2_packet_state.h`) for every point packet `UnitreeL2Sensor::Poll` returns, taken at each chunk with the recording zero. Floats are printed with 9 significant digits, which gives back the received float32 exactly. Integers are exact. A partial last row from a crash is cut off by recovery (`src/adapters/storage/recovery.cpp`).
 
@@ -138,7 +143,8 @@ All format 1 keys are unchanged (including its own `"format_version": 1`, the ve
 
 | Key | Since | Value |
 |---|---|---|
-| `recording_format_version` | 2 | 2, or 3 from format 3 |
+| `recording_format_version` | 2 | The format: 2, 3 or 4 |
+| `point_confidence_filter` | 4 | Mid-360S only: the confidence policy used, `off`, `legacy`, `low` or `strict`. |
 | `sensor_model` | 3 | `"unitree_l2"` or `"livox_mid360s"`. |
 | `imu_position_m` | 3 | Only if the sensor knows it (the Mid-360S does, the L2 does not): `[x, y, z]`, the IMU's position relative to the LiDAR origin in m, in the output frame (after the mount), 5 decimals. |
 | `lidar_firmware_version` | 2 | From `getVersionOfLidarFirmware`, polled for up to 3 s before recording. `"unknown"` if the L2 sent no version packet in that time. |
@@ -152,11 +158,12 @@ Space-separated, with the header `gyroX gyroY gyroZ accX accY accZ imuId timesta
 
 ## `points_tempNNNN.bin` (crash recovery)
 
+- **Format 4:** as format 3 with the magic `dLptsv4\n`.
 - **Format 3:** a 16-byte header: the magic `dLptsv3\n`, the record size as uint32 (48), and the sensor id as uint32 (`kPointsTempMagic`, `WritePointsTempHeader`, `src/adapters/storage/recording_files.h`). Then raw 48-byte `PointRecord` records (`src/domain/recording/point_record.h`).
 - **Format 2:** the same with the magic `dLptsv2\n` and 4 zero bytes in place of the sensor id.
 - **Format 1** (older builds): no header, raw 32-byte records (`PointDLidarV1`).
 
-`DetectPointsTempLayout` (`src/adapters/storage/recording_files.h`) recognises all three. Recovery finishes each leftover as the sensor that recorded it: the profile with the header's sensor id (formats 1 and 2: the L2), whichever sensor the settings choose now; a sensor id the build does not know keeps the temp file. Each becomes a LAZ of the format it was recorded in (format 1: no extra bytes, LASzip `generating_software`; format 2: no `system_identifier`). A trailing partial record is ignored.
+`DetectPointsTempLayout` (`src/adapters/storage/recording_files.h`) recognises all four. Recovery finishes each leftover as the sensor that recorded it: the profile with the header's sensor id (formats 1 and 2: the L2), whichever sensor the settings choose now; a sensor id the build does not know keeps the temp file. Each becomes a LAZ of the format it was recorded in (format 1: no extra bytes, LASzip `generating_software`; format 2: no `system_identifier`). A trailing partial record is ignored.
 
 ## Checking a format 3 recording against format 2
 
@@ -180,30 +187,6 @@ The change was verified by replaying the same packets through the previous code 
 
 To repeat the format 1 check, run `tools/compare_recording_formats.sh [OLD_REV] [PACKETS_BIN] [SECONDS] [OUT_DIR]`. It builds the frozen `tools/replay_capture_format1.cpp` against `OLD_REV`'s `include/` and uses the working tree's `bin/replay_capture`, replays the packet log through both, and runs `tools/verify_recording_format.py OLD_DIR NEW_DIR`, which needs `laspy[lazrs]` and numpy. `bin/replay_capture` alone writes one replayed recording. For later format changes, compare the working tree with a revision of the current layout: `tools/golden_replay.sh REV PACKETS SECONDS OUT_DIR`, then `tools/verify_recording_format.py OUT_DIR/base/rec OUT_DIR/new/rec`.
 
-## Livox confidence diagnostics extension (2026-11-13)
+## Empty point cloud
 
-Format 3 LAZ/CSV layouts remain unchanged. The Livox packetstate TSV retains
-its original nine columns and appends, in order: `rejected_confidence`,
-`low_glue`, `low_dust`, `low_other`, `medium_glue`, `medium_dust`, `medium_other`,
-`header_reserved_hex`, `tags_hex`. Read TSV columns by their header names.
-`low_confidence` keeps its historical glue/dust union meaning. Category counts
-can overlap; `rejected_confidence` is the union rejected by the active confidence
-policy **before** range/intensity filtering, not the total discarded-point count.
-Counts and tags describe the unfiltered Cartesian-high packet. Other point
-types have zero counts and `tags_hex` is `-` (as for an empty packet).
-
-`tags_hex` contains two lowercase hexadecimal characters per original sample.
-Use `sample_index` to index it; pair packet sequence with packet timestamp to
-avoid ambiguity when counters wrap. `header_reserved_hex` preserves all twelve
-SDK reserved bytes (24 hex digits). `timingNNNN.json` adds
-`point_confidence_filter`: `off`, `legacy`, `low`, or `strict` for Livox.
-
-The dMapper LAZ and IMU CSV readers need no schema change. With filtering on,
-LAZ contains fewer points; surviving coordinates, times, indices, and IMU data
-are unchanged. External TSV readers requiring exactly nine columns must accept
-the appended columns. The dMapper private checkout was unavailable for direct
-integration testing. To reproduce filtering variants, record a baseline with
-filtering off; discarded coordinates cannot be recovered from tags.
-
-A recording with no retained points writes an empty LAZ with zero coordinate
-bounds; IMU and packet diagnostics are still finalized.
+A recording with no retained points (every point filtered, for example) writes a LAZ with zero points and zero coordinate bounds; the IMU CSV and the diagnostics files are finished as usual.

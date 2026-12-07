@@ -13,8 +13,10 @@ namespace dlidar
     // the LAZ extra bytes; 2: LAZ extra bytes, packetstateNNNN.tsv, sensor
     // versions in timingNNNN.json; 3: the sensor that recorded it (sensor_model,
     // the IMU position, the LAZ system identifier, per-sensor extra-byte
-    // descriptions).
-    const int kRecordingFormatVersion = 3;
+    // descriptions); 4: the Mid-360S confidence diagnostics
+    // (point_confidence_filter in timingNNNN.json, the appended packetstate
+    // columns).
+    const int kRecordingFormatVersion = 4;
 
     // Sensor and software versions of a recording, added to timingNNNN.json.
     struct RecordingInfo

@@ -68,7 +68,9 @@ Packet diagnostics append counts and raw tags (see `docs/recording-format.md`). 
 | `frame_cnt`, `udp_cnt` | as sent (`packet_seq` = `frame_cnt << 16 | udp_cnt`) |
 | `dot_num` | points in the packet (96) |
 | `time_interval_100ns` | first to last point, 0.1 µs |
-| `low_confidence` | points tagged low confidence |
+| `low_confidence` | points tagged low confidence (glued objects or rain/fog/dust) |
+
+From recording format 4 nine columns follow: the confidence counts, the reserved header bytes and the raw tags (`docs/recording-format.md`, `packetstateNNNN.tsv`).
 
 ## What the recordings contain
 

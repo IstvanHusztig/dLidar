@@ -46,7 +46,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 → {"v":1,"id":5,"cmd":"info.get"}
 → this is not JSON
 → {"v":1,"id":6,"cmd":"hello"}
-← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":3,"protocol":1}}
+← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":4,"protocol":1}}
 ← {"id":null,"ok":false,"error":{"code":"bad_request","message":"not valid JSON"}}
 ← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
@@ -125,7 +125,7 @@ The state is never older than a `state` event the client already received.
 
 ```
 → {"v":1,"id":3,"cmd":"info.get"}
-← {"id":3,"ok":true,"result":{"version":"0e1e413-dirty","sensor":"livox_mid360s","sensor_model":"livox_mid360s","recording_format":3,"protocol":1,"hostname":"dlidar-01"}}
+← {"id":3,"ok":true,"result":{"version":"0e1e413-dirty","sensor":"livox_mid360s","sensor_model":"livox_mid360s","recording_format":4,"protocol":1,"hostname":"dlidar-01"}}
 ```
 
 ### `recording.start`
