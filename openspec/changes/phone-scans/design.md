@@ -11,7 +11,7 @@ Since `scan-folders` each recording is a folder `<station>-scan-<nr>` in the out
 3. **bytes:** sum of the regular files in the folder (recursively, symlinks not followed); a scan folder has 5–6 files, so a page costs a few hundred `stat` calls.
 4. **Rename** with `renameat2(RENAME_NOREPLACE)`: atomic, `exists` when the target is there. Files inside are not touched (their NNNN stays).
 5. **Delete** with `std::filesystem::remove_all` on the folder, inline on the phone loop; the answer follows when it is gone. Unlinking a LAZ of a few hundred MB on ext4 takes well under a second; the loop is busy for that time (events wait, nothing is lost).
-6. **Names:** an existing name must be non-empty, at most 255 bytes, contain no `/` and not start with `.` (otherwise `bad_request`); a new name follows the app's rule (1–64 of `[A-Za-z0-9 ._-]`, not starting with `.` or space, not ending with space).
+6. **Names:** an existing name must be non-empty, at most 255 bytes, contain no `/` and not start with `.` (otherwise `bad_request`); a new name follows the app's rule: 1 to 255 bytes of UTF-8 (the app sends NFC), without `/`, without control characters (U+0000–U+001F, U+007F–U+009F) and not starting with `.`; everything else is allowed, spaces, emoji and `: * ? " < > | \` included, and is used as it is (no trimming). Names reach the file system only through `renameat2`/`remove_all` (no shell, no globbing, no format strings); the rename log line escapes control characters.
 7. **Logging:** `phone: rename A -> B`, `phone: delete A`; a refusal for the active scan is `WARNING: phone: delete of A refused, it is being recorded` (and the same for rename), so `log.get` shows it at level warning.
 
 ## Risks / Trade-offs

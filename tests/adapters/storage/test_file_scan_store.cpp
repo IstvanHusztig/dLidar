@@ -6,6 +6,7 @@
 #include "adapters/storage/recording_files.h"
 #include "../../check.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -108,6 +109,17 @@ void TestRenameDelete()
     CHECK(store.Rename("dLidar-scan-0007", "Cave entrance", error) == ScanResult::Ok, "rename: %s", error.c_str());
     CHECK(fs::exists(dir + "/Cave entrance/lidar.laz") && !fs::exists(dir + "/dLidar-scan-0007"), "renamed with its files");
     CHECK(store.Rename("dLidar-scan-0008", "Cave entrance", error) == ScanResult::Exists, "target exists");
+    // Any name Linux allows (Scans checks the rule): UTF-8 and shell characters pass through untouched.
+    for (const char *odd : {"szelek bejárat 50m", "Höhle: *?\"<>|\\ $(x) `y` %s", "洞窟 🦇"})
+    {
+        CHECK(store.Rename("dLidar-scan-0008", odd, error) == ScanResult::Ok && fs::exists(dir + "/" + odd + "/lidar.laz"),
+              "rename to '%s': %s", odd, error.c_str());
+        ScanPage p;
+        ScanQuery q;
+        CHECK(store.List(q, p, error) && std::count_if(p.scans.begin(), p.scans.end(), [&](const ScanEntry &e) { return e.name == odd; }) == 1,
+              "listed unchanged: %s", odd);
+        CHECK(store.Rename(odd, "dLidar-scan-0008", error) == ScanResult::Ok, "back from '%s'", odd);
+    }
     CHECK(store.Rename("dLidar-scan-0008", "afile", error) == ScanResult::Exists, "target is a file");
     CHECK(fs::exists(dir + "/dLidar-scan-0008/lidar.laz"), "nothing replaced");
     CHECK(store.Rename("nope", "x", error) == ScanResult::NotFound, "rename missing");

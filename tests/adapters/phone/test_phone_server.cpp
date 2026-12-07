@@ -837,6 +837,14 @@ void TestScans()
     j = Ask(server, c, 9, "scans.rename", "{\"name\":\"dLidar-scan-0029\",\"new_name\":\"Cave entrance\"}");
     CHECK(j.dump() == "{\"id\":9,\"ok\":true,\"result\":{}}", "rename: %s", j.dump().c_str());
     CHECK(Ask(server, c, 10, "scans.rename", "{\"name\":\"dLidar-scan-0028\",\"new_name\":\"Cave entrance\"}")["error"]["code"] == "exists", "exists");
+    j = Ask(server, c, 30, "scans.rename", "{\"name\":\"dLidar-scan-0027\",\"new_name\":\"szelek bejárat 50m\"}");
+    CHECK(j["ok"] == true && std::count(store.names.begin(), store.names.end(), "szelek bejárat 50m") == 1, "UTF-8 name: %s", j.dump().c_str());
+    j = Ask(server, c, 31, "scans.list", "{\"limit\":50}");
+    bool listed = false;
+    for (const auto &e : j["result"]["scans"])
+        listed = listed || e["name"] == "szelek bejárat 50m";
+    CHECK(listed, "listed as UTF-8: %s", j.dump().c_str());
+    CHECK(Ask(server, c, 32, "scans.rename", "{\"name\":\"dLidar-scan-0026\",\"new_name\":\"a\\nb\"}")["error"]["code"] == "bad_request", "newline refused");
     CHECK(Ask(server, c, 11, "scans.rename", "{\"name\":\"nope\",\"new_name\":\"x\"}")["error"]["code"] == "not_found", "rename not found");
     CHECK(Ask(server, c, 12, "scans.rename", "{\"name\":\"dLidar-scan-0028\",\"new_name\":\"../x\"}")["error"]["code"] == "bad_request", "../x");
     CHECK(Ask(server, c, 13, "scans.rename", "{\"name\":\"dLidar-scan-0028\"}")["error"]["code"] == "bad_request", "new_name missing");
@@ -867,6 +875,7 @@ void TestScans()
     std::string l = out.str(), e = err.str();
     CHECK(l.find("phone: rename dLidar-scan-0029 -> Cave entrance\n") != std::string::npos, "log: rename");
     CHECK(l.find("phone: delete dLidar-scan-0028\n") != std::string::npos, "log: delete");
+    CHECK(l.find("phone: rename dLidar-scan-0027 -> szelek bejárat 50m\n") != std::string::npos, "log: UTF-8 rename");
     CHECK(e.find("WARNING: phone: delete of dLidar-scan-0030 refused, it is being recorded\n") != std::string::npos &&
               e.find("WARNING: phone: rename of dLidar-scan-0030 refused, it is being recorded\n") != std::string::npos,
           "log: refusals: %s", e.c_str());

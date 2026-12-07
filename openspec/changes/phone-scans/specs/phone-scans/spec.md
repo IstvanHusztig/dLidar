@@ -18,11 +18,19 @@ Listing, renaming and deleting the recordings in the output directory from a rem
 - **THEN** its entry has `recording: true`, every other entry `recording: false`
 
 ### Requirement: Rename a scan
-`scans.rename` SHALL rename the folder `name` to `new_name` and answer `{}`; the files in it SHALL keep their names. `new_name` SHALL be 1 to 64 characters of letters, digits, space, `.`, `_` and `-`, not starting with `.` or a space and not ending with a space. Errors: `not_found` (no such folder), `exists` (`new_name` is taken), `bad_request` (a name not allowed), `busy` (the scan is being recorded or saved).
+`scans.rename` SHALL rename the folder `name` to `new_name` and answer `{}`; the files in it SHALL keep their names. `new_name` SHALL be 1 to 255 bytes of UTF-8 (the app sends NFC), without `/`, without control characters (U+0000–U+001F, U+007F–U+009F) and not starting with `.`; everything else is allowed, spaces, emoji and `: * ? " < > | \` included, and is used as it is (no trimming). Errors: `not_found` (no such folder), `exists` (`new_name` is taken), `bad_request` (a name not allowed), `busy` (the scan is being recorded or saved).
 
 #### Scenario: Rename
 - **WHEN** the phone renames `dLidar-scan-0007` to `Cave entrance`
 - **THEN** the answer is `{}` and the folder `Cave entrance` holds `lidar0007.laz` and `imu0007.csv`
+
+#### Scenario: Any name Linux allows
+- **WHEN** the phone renames a scan to `szelek bejárat 50m` or `Höhle: *?"<>|\ 2`
+- **THEN** the answer is `{}` and `scans.list` shows the folder under exactly that name
+
+#### Scenario: Control character
+- **WHEN** `new_name` contains a newline, a tab or U+0085, or is not valid UTF-8
+- **THEN** the answer is `bad_request` and nothing changes
 
 #### Scenario: Name that leaves the directory
 - **WHEN** `new_name` is `../x` or `name` is `..`

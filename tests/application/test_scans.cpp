@@ -61,11 +61,19 @@ void TestNames()
         CHECK(Scans::ValidName(ok), "%s", ok);
     for (const char *bad : {"", ".", "..", ".hidden", "a/b", "/abs", "../x"})
         CHECK(!Scans::ValidName(bad), "%s", bad);
-    for (const char *ok : {"Cave entrance", "a", "x.y_z-1", "Scan 7 - north"})
-        CHECK(Scans::ValidNewName(ok), "%s", ok);
-    for (const char *bad : {"", ".x", " x", "x ", "a/b", "..", "ä", "a:b", "a\tb"})
+    for (const char *ok : {"Cave entrance", "a", "x.y_z-1", "Scan 7 - north", "szelek bejárat 50m", "Höhle: *?\"<>|\\ 2",
+                           " leading space", "trailing space ", "洞窟 🦇", "a..b", "-x"})
+        CHECK(Scans::ValidNewName(ok), "'%s'", ok);
+    for (const char *bad : {"", ".x", ".", "..", "a/b", "/", "a\tb", "a\nb", "a\x7f", "a\xc2\x85" "b" /* U+0085 */,
+                            "\xc3" /* cut */, "\xc0\xaf" /* overlong '/' */, "\xed\xa0\x80" /* surrogate */,
+                            "\xf4\x90\x80\x80" /* past U+10FFFF */, "\xff"})
         CHECK(!Scans::ValidNewName(bad), "'%s'", bad);
-    CHECK(Scans::ValidNewName(std::string(64, 'a')) && !Scans::ValidNewName(std::string(65, 'a')), "64 characters");
+    CHECK(!Scans::ValidNewName(std::string("a\0b", 3)), "NUL");
+    CHECK(Scans::ValidNewName(std::string(255, 'a')) && !Scans::ValidNewName(std::string(256, 'a')), "255 bytes");
+    std::string e85; // 85 three-byte characters = 255 bytes
+    for (int i = 0; i < 85; i++)
+        e85 += "\xe6\xb4\x9e";
+    CHECK(Scans::ValidNewName(e85) && !Scans::ValidNewName(e85 + "a"), "255 bytes of UTF-8");
 }
 
 void TestBusyAndActive()

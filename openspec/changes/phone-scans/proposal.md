@@ -8,7 +8,7 @@ The phone app gets a scan manager: the user sees the recordings on the scanner, 
 
 - Three phone-protocol commands, protocol stays 1, each listed in `hello`, bond required:
   - `scans.list {before?, limit?}` → `{"scans":[{"name","modified","bytes","recording"}],"more"}`: every folder directly in the output directory, newest first, paged by an opaque cursor (`limit` 1–50, default 20), each answer at most 16 KiB.
-  - `scans.rename {name, new_name}` → `{}`: the folder only, the files inside keep their names. A new name is 1–64 characters of letters, digits, space, `.`, `_`, `-`, not starting with `.` or a space and not ending with a space. Errors `not_found`, `exists`, `bad_request`, `busy`.
+  - `scans.rename {name, new_name}` → `{}`: the folder only, the files inside keep their names. A new name is 1 to 255 bytes of UTF-8 (the app sends NFC), without `/`, without control characters (U+0000–U+001F, U+007F–U+009F) and not starting with `.`; everything else is allowed, spaces, emoji and `: * ? " < > | \` included, and is used as it is (no trimming). Errors `not_found`, `exists`, `bad_request`, `busy`.
   - `scans.delete {name}` → `{}` once the folder and everything in it is gone. Errors `not_found`, `bad_request`, `busy`.
 - `busy` only for the scan being recorded or saved (state `recording` or `finalizing`); the refusal is written to the log as a warning.
 - A name that leaves the output directory (`/`, `.`, `..`, a leading `.`) is `bad_request`.

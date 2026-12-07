@@ -3,6 +3,7 @@
 #include "application/ports/device_control.h"
 #include "application/ports/scan_store.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -17,7 +18,7 @@ namespace dlidar
     public:
         static const int kDefaultLimit = 20;
         static const int kMaxLimit = 50;
-        static const size_t kMaxNewName = 64;
+        static const size_t kMaxNewNameBytes = 255; // the file system's limit for one name
 
         enum class Outcome
         {
@@ -38,17 +39,47 @@ namespace dlidar
                    name.find('\0') == std::string::npos;
         }
 
-        // What a new name may be: 1 to 64 letters, digits, spaces, '.', '_'
-        // and '-', not starting with '.' or a space, not ending with a space.
+        // What a new name may be: anything Linux allows in a folder name
+        // except control characters and a leading '.' (it would be hidden
+        // from scans.list): 1 to 255 bytes of valid UTF-8, no '/', no
+        // U+0000..U+001F or U+007F..U+009F, not starting with '.'.
         static bool ValidNewName(const std::string &name)
         {
-            if (name.empty() || name.size() > kMaxNewName || name[0] == '.' || name[0] == ' ' || name.back() == ' ')
+            if (name.empty() || name.size() > kMaxNewNameBytes || name[0] == '.')
                 return false;
-            for (char c : name)
-                if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' ' ||
-                      c == '.' || c == '_' || c == '-'))
+            size_t i = 0;
+            while (i < name.size())
+            {
+                uint32_t cp = 0;
+                size_t len = DecodeUtf8(name, i, cp);
+                if (len == 0 || cp == '/' || cp < 0x20 || (cp >= 0x7f && cp <= 0x9f))
                     return false;
+                i += len;
+            }
             return true;
+        }
+
+        // The UTF-8 sequence at `i`: its length and code point, or 0 if it is
+        // not valid UTF-8 (overlong forms, surrogates and values past U+10FFFF
+        // are not).
+        static size_t DecodeUtf8(const std::string &s, size_t i, uint32_t &cp)
+        {
+            unsigned char c = (unsigned char)s[i];
+            size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xe ? 3 : (c >> 3) == 0x1e ? 4 : 0;
+            if (len == 0 || i + len > s.size())
+                return 0;
+            cp = len == 1 ? c : len == 2 ? (c & 0x1fu) : len == 3 ? (c & 0x0fu) : (c & 0x07u);
+            for (size_t k = 1; k < len; k++)
+            {
+                unsigned char d = (unsigned char)s[i + k];
+                if ((d & 0xc0) != 0x80)
+                    return 0;
+                cp = (cp << 6) | (d & 0x3fu);
+            }
+            static const uint32_t kMin[5] = {0, 0, 0x80, 0x800, 0x10000};
+            if (cp < kMin[len] || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff))
+                return 0;
+            return len;
         }
 
         // The folder of the recording being recorded or saved, if any. In
@@ -72,7 +103,7 @@ namespace dlidar
             if (!ValidName(name))
                 return error = "\"name\" is not a folder name", Outcome::BadName;
             if (!ValidNewName(new_name))
-                return error = "\"new_name\" must be 1 to 64 letters, digits, spaces, '.', '_' or '-', not starting with '.' or a space, not ending with a space",
+                return error = "\"new_name\" must be 1 to 255 bytes of UTF-8 without '/' or control characters, not starting with '.'",
                        Outcome::BadName;
             if (Active() == name)
                 return error = name + " is being recorded", Outcome::Busy;
