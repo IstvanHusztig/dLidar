@@ -1,0 +1,54 @@
+## 1. Port and core
+
+- [ ] 1.1 `src/application/ports/lidar_sensor.h`: add `SensorHealth` (`fault`, `text`, `generation`) and `virtual std::optional<SensorHealth> Health()` (default none, cached, non-blocking)
+- [ ] 1.2 `src/application/ports/device_events.h`: add `WarningKind::SensorFault` last (`"sensor_fault"`, level Error, `KeepWarning` true), and move `WarningKindFromName`'s loop bound to it
+- [ ] 1.3 `src/application/capture/health_monitor.h`: `Check` (at most 1/s of steady-clock time, one warning per new `generation` with `fault`) and `FaultText`
+- [ ] 1.4 `RecordSession`:
+  - on a failed `Prepare`, raise `SensorFault` first, then `SensorFailed` with the fault appended;
+  - in `Capture`, call `HealthMonitor::Check` once per `Poll()`;
+  - append the fault to the `SensorSilent` text
+- [ ] 1.5 `src/app/deferred_sensor.h`: forward `Health()`; keep the last reading across the reset after a failed `Prepare`; clear it at the next `Prepare`
+- [ ] 1.6 Tests (`tests/application/`, `FakeSensor` with a settable health):
+  - fault before the start → `sensor_fault` then `sensor_failed` with the text, no files;
+  - a new fault during a recording → one warning, an `eventsNNNN.tsv` row (level error) and a summary entry; the recording goes on;
+  - the same generation repeated → no second warning;
+  - silence after a fault → the text ends with the fault;
+  - no health → output identical to today;
+  - `DeferredSensor` keeps the reading after a failed `Prepare`
+
+## 2. Mid-360S adapter
+
+- [ ] 2.1 `src/adapters/livox_mid360s/livox_health.{h,cpp}` (no SDK include): `LivoxStatus`, `ParseStatusJson`, `ParseInternalInfo`, `DescribeStatus`, `LivoxHealthTracker` (journal line on a change of state or codes, prefix by highest level, `generation` on a new error/fatal code or the error state)
+- [ ] 2.2 The HMS table from Livox's Mid-360 HMS page (livox-wiki-en `hms_code_mid360`), source URL in a comment; at least 0x0116, 0x0210–0x0219 (error and fatal remedies), 0x0401; work state names per the Mid-360 protocol
+- [ ] 2.3 `LivoxPacketSource::Health()` (default none); `LivoxMid360sSensor::Health()` forwards to it
+- [ ] 2.4 `live_livox_source.cpp`:
+  - `SetLivoxLidarInfoCallback(&OnStatus, this)` → tracker, with one journal line per change;
+  - `Health()`;
+  - in `Prepare`'s failures after the device was found, one `QueryLivoxLidarInternalInfo` (2 s) when no status has arrived
+- [ ] 2.5 Tests (`tests/adapters/livox_mid360s/test_livox_health.cpp`):
+  - the pinned SDK's exact JSON text for the 2026-12-09 status (state 4, the four codes) → state, codes, the `ERROR:` line naming 0x0116 and its remedy, `fault`, generation 1;
+  - the same status again → no line, same generation;
+  - the idle status with only 0x04010002 → a `WARNING:` line, no fault;
+  - the fault cleared → a line without a prefix;
+  - unknown ID → "not in Livox's table";
+  - a malformed or cut JSON, a wrong array length → ignored;
+  - an internal-info key-value list → the same status
+- [ ] 2.6 `tools/check_architecture.py` still passes; `live_livox_source.cpp` stays the only Livox SDK API user
+
+## 3. Docs
+
+- [ ] 3.1 `docs/phone-protocol.md`: the warning kind `sensor_fault` (level error, never dropped), with an example text
+- [ ] 3.2 `docs/recording-format.md`: `sensor_fault` in the events kinds (format 6 unchanged)
+- [ ] 3.3 `docs/livox_mid360s.md`: the status message (keys, units, work states), the HMS layout and table, and troubleshooting (the 2026-12-09 battery case)
+- [ ] 3.4 `docs/architecture.md`, `docs/manual.html`, `CLAUDE.md`: the health reading, `HealthMonitor`, and the Livox status callback
+
+## 4. Verification
+
+- [ ] 4.1 `cmake --build build` and `ctest --test-dir build --output-on-failure` all pass
+- [ ] 4.2 `tools/golden_replay.sh` against the base commit: every file identical (replays have no status messages); `tools/verify_recording_format.py` passes
+- [ ] 4.3 On the dev board with the Mid-360S:
+  - a short recording logs the first status line (state, temperature, no fault, or the 0x0401 warning);
+  - unplugging the sensor's Ethernet during a recording gives the `sensor_silent` error as today, with a `WARNING:` 0x0401 line after reconnecting;
+  - if the battery can be run low safely, a start with the voltage fault names 0x0116 (otherwise the start error is verified only by the unit tests)
+- [ ] 4.4 Architecture review (architecture-reviewer agent) passes for the commit
+- [ ] 4.5 Tell the app agent the new kind `sensor_fault` (the app decides how to show it)
