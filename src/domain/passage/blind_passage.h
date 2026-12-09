@@ -31,6 +31,7 @@ namespace dlidar
         double on = 0;                 // start below this
         double off = 0;                // end at or above this (> on)
         int persist = 3;               // s of read windows
+        double limit = 30;             // s a passage stays open at most from its decision (0: none)
     };
 
     // The settings as a JSON object, for timingNNNN.json.
@@ -47,15 +48,15 @@ namespace dlidar
         snprintf(buf, sizeof buf,
                  "{\"enabled\": %s, \"reading\": \"%s\", \"voxel_m\": %.9g, \"radius_m\": %.9g, \"min_neighbours\": %d, "
                  "\"flatness_max\": %.9g, \"min_pieces\": %d, \"min_range_m\": %.9g, \"max_range_m\": %.9g, "
-                 "\"thresholds\": %s, \"persist_s\": %d, \"window_s\": 1}",
+                 "\"thresholds\": %s, \"persist_s\": %d, \"limit_s\": %.9g, \"window_s\": 1}",
                  s.enabled ? "true" : "false", s.reading == "ratio" ? "ratio" : "l_min", s.voxel, s.radius, s.min_neighbours,
-                 s.flatness_max, s.min_pieces, s.min_range, s.max_range, thresholds.c_str(), s.persist);
+                 s.flatness_max, s.min_pieces, s.min_range, s.max_range, thresholds.c_str(), s.persist, s.limit);
         return buf;
     }
 
     struct PassagePoint
     {
-        float x, y, z;
+        double x, y, z; // m, as the LAZ stores them (LazCoordinate)
         double t; // s, recording time
     };
 

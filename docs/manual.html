@@ -166,6 +166,7 @@
     <tr><td><code>min_range</code>, <code>max_range</code></td><td><code>0.5</code>, <code>20.0</code></td><td>m: the points used.</td></tr>
     <tr><td><code>on</code>, <code>off</code></td><td>none</td><td>A blind passage starts below <code>on</code> and ends at or above <code>off</code> (above <code>on</code>); both or neither. Without them dLidar only logs the readings and warns about nothing. For phone app tests <code>on = 1000000000</code>, <code>off = 2000000000</code> make every second blind.</td></tr>
     <tr><td><code>persist</code></td><td><code>3</code></td><td>s: how long a reading must hold before a start or an end.</td></tr>
+    <tr><td><code>limit</code></td><td><code>30</code></td><td>s: a blind passage is shown for at most this long from its decision; it then ends (note <code>limit</code>) and none starts until the reading has been at or above <code>off</code> for <code>persist</code> s. <code>0</code>: no limit.</td></tr>
   </table></div>
   <p>An example for a Mid-360S whose address is known (the sensor at <code>.109</code>, sending to host <code>.5</code>):</p>
 <pre id="settings-example"><code># dlidar.toml (project folder)

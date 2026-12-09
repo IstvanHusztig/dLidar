@@ -85,7 +85,7 @@ int main(int argc, char **argv)
             const int64_t w = (int64_t)std::floor(p.t);
             if (windows.empty() || w > windows.back().first)
                 windows.push_back({w, {}});
-            windows.back().second.push_back({(float)p.x, (float)p.y, (float)p.z, p.t});
+            windows.back().second.push_back({p.x, p.y, p.z, p.t});
         }, error))
     {
         fprintf(stderr, "%s\n", error.c_str());

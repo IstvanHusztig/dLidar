@@ -1,0 +1,135 @@
+{
+ "tool": "tools/blind_passage.py",
+ "tool_commit": "a0cc9b8f",
+ "definition": {
+  "window": 1.0,
+  "min_range": 0.5,
+  "max_range": 20.0,
+  "voxel": 0.1,
+  "radius": 0.3,
+  "min_neighbours": 8,
+  "flatness_max": 0.05,
+  "min_pieces": 50
+ },
+ "rule": {
+  "ratio_on": 50.0,
+  "ratio_off": 100.0,
+  "persist": 5.0,
+  "reading": "l_min",
+  "limit": 30.0
+ },
+ "recordings": {
+  "rec9": {
+   "folder": "raw data/livox/9",
+   "files": [
+    {
+     "file": "lidar0001.laz",
+     "bytes": 485740121,
+     "sha256": "c5b9dcebaf2326ff582f7dcd4f470c79cec8e0f8c5a89adc9a48cbda3de8f3b8"
+    }
+   ],
+   "windows": 232,
+   "read": 231,
+   "events": 4,
+   "stretches": [
+    [
+     37.0,
+     72.0
+    ],
+    [
+     186.0,
+     221.0
+    ]
+   ],
+   "ended_by_limit": 2,
+   "per_window": {
+    "points_median": 144605,
+    "points_max": 168074,
+    "voxels_median": 6444,
+    "voxels_max": 28416,
+    "pieces_median": 1075,
+    "pieces_max": 3736
+   }
+  },
+  "rec3": {
+   "folder": "raw data/livox/3",
+   "files": [
+    {
+     "file": "lidar0002.laz",
+     "bytes": 609684707,
+     "sha256": "80ca19eb180dd1819299d8c2c420d4b305c949b9aedb99b7f13f655c363669b0"
+    }
+   ],
+   "windows": 254,
+   "read": 253,
+   "events": 6,
+   "stretches": [
+    [
+     149.0,
+     161.0
+    ],
+    [
+     192.0,
+     197.0
+    ],
+    [
+     211.0,
+     220.0
+    ]
+   ],
+   "ended_by_limit": 0,
+   "per_window": {
+    "points_median": 166512,
+    "points_max": 194282,
+    "voxels_median": 16386,
+    "voxels_max": 45771,
+    "pieces_median": 2539,
+    "pieces_max": 8470
+   }
+  },
+  "rec4": {
+   "folder": "raw data/livox/4",
+   "files": [
+    {
+     "file": "lidar0001.laz",
+     "bytes": 864240148,
+     "sha256": "7f058318ccba0098e9fae9b71fa4559729e9e0acda87fe4cfd4baafe67d74f50"
+    }
+   ],
+   "windows": 367,
+   "read": 367,
+   "events": 10,
+   "stretches": [
+    [
+     65.0,
+     80.0
+    ],
+    [
+     125.0,
+     138.0
+    ],
+    [
+     174.0,
+     189.0
+    ],
+    [
+     201.0,
+     211.0
+    ],
+    [
+     225.0,
+     236.0
+    ]
+   ],
+   "ended_by_limit": 0,
+   "per_window": {
+    "points_median": 168969,
+    "points_max": 195778,
+    "voxels_median": 14899,
+    "voxels_max": 66275,
+    "pieces_median": 2262,
+    "pieces_max": 10229
+   }
+  }
+ }
+}

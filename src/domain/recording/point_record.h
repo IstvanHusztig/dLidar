@@ -33,4 +33,18 @@ namespace dlidar
                       offsetof(PointRecord, packet_seq) == 40 && offsetof(PointRecord, raw_range) == 44 &&
                       offsetof(PointRecord, sample_index) == 46,
                   "points temp record field offsets (format 2)");
+
+    // The LAZ coordinate grid (recording format 1): 0.1 mm, offset 0.
+    constexpr double kLazCoordinateScale = 0.0001;
+
+    // A coordinate as the LAZ stores it and a reader gets it back: LASzip's
+    // I32_QUANTIZE of v / scale, then scale * X (what laspy and LASzip give).
+    // The blind-passage detector reads the live points through this, so its
+    // readings equal those computed from the LAZ (openspec blind-passage-warning).
+    inline double LazCoordinate(float v)
+    {
+        const double n = (double)v / kLazCoordinateScale;
+        const int32_t X = n >= 0 ? (int32_t)(n + 0.5) : (int32_t)(n - 0.5);
+        return kLazCoordinateScale * X;
+    }
 }

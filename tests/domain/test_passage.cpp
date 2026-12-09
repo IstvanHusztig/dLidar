@@ -212,7 +212,7 @@ void TestTracker()
         t.Add(Read(0, 5));
         t.Add(Read(1, 5));
         auto e = t.Add(Read(2, 5));
-        CHECK(e && e->reading == "ratio" && e->value == 0.05, "ratio decides");
+        CHECK(e && e->reading == "ratio" && std::fabs(e->value - 0.05) < 1e-15, "ratio decides");
     }
     {
         PassageSettings s = Thresholds();
@@ -224,6 +224,76 @@ void TestTracker()
         CHECK(t.Add(Read(2, 500)).has_value(), "test recipe: every read window is blind");
     }
 }
+void TestTrackerMeansAndLimit()
+{
+    printf("tracker: mean reading and axis, the limit, muted until the reading is back (dMapper af54017c)\n");
+    {
+        // Means: over the deciding run (start), over the stretch before the end run (end).
+        PassageTracker t(Thresholds());
+        PassageReading a = Read(0, 2), b = Read(1, 4), c = Read(2, 9);
+        b.axis = {0, 1, 0}; // the axes are sign-free: -x counts as +x
+        a.axis = {-1, 0, 0};
+        t.Add(a);
+        t.Add(b);
+        auto e = t.Add(c);
+        CHECK(e && e->start && std::fabs(e->value - 5) < 1e-12, "start: mean of 2, 4, 9");
+        CHECK(e && std::fabs(e->axis[0] - 1) < 1e-12 && std::fabs(e->axis[1]) < 1e-12, "start: mean axis +x (2 of 3)");
+        CHECK(e && e->l_min == 9, "l_min of the decision window");
+        t.Add(Read(3, 13)); // inside the stretch
+        t.Add(Read(4, 30));
+        t.Add(Read(5, 30));
+        e = t.Add(Read(6, 30));
+        CHECK(e && !e->start && e->t == 4 && e->decided_t == 7, "end t=4 decided 7");
+        CHECK(e && std::fabs(e->value - 7) < 1e-12, "end: mean over the stretch before the end run (2, 4, 9, 13)");
+    }
+    {
+        // A start followed at once by an end (rec3 at 192-202): the end's mean is the start's run.
+        PassageTracker t(Thresholds());
+        t.Add(Read(0, 5));
+        t.Add(Read(1, 5));
+        auto s = t.Add(Read(2, 5));
+        t.Add(Read(3, 25));
+        t.Add(Read(4, 25));
+        auto e = t.Add(Read(5, 25));
+        CHECK(s && e && e->t == 3 && e->decided_t == 6 && e->value == s->value, "immediate end, mean of the run");
+    }
+    {
+        // The limit: ends at the end of the window where limit s have passed
+        // since the decision; then muted until off holds for persist windows.
+        PassageSettings ps = Thresholds();
+        ps.limit = 5;
+        PassageTracker t(ps);
+        t.Add(Read(0, 5));
+        t.Add(Read(1, 5));
+        auto s = t.Add(Read(2, 5)); // decided at 3
+        CHECK(s && s->decided_t == 3, "start decided 3");
+        for (int w = 3; w < 7; w++)
+            CHECK(!t.Add(Read(w, 5)), "shown %d", w);
+        CHECK(!t.Add(Unread(7)), "unread: no limit end");
+        auto e = t.Add(Read(8, 5)); // 9 - 3 >= 5
+        CHECK(e && !e->start && e->t == 9 && e->decided_t == 9 && e->note == "limit" && e->duration == 9 && e->since == 0,
+              "limit end at 9");
+        CHECK(e && e->value == 5, "limit end: mean over the stretch");
+        CHECK(!t.Blind(), "not blind after the limit");
+        for (int w = 9; w < 20; w++)
+            CHECK(!t.Add(Read(w, 5)), "muted: no new start %d", w);
+        CHECK(!t.Add(Read(20, 25)) && !t.Add(Read(21, 25)), "coming back");
+        CHECK(!t.Add(Read(22, 25)), "armed again without an event");
+        t.Add(Read(23, 5));
+        t.Add(Read(24, 5));
+        auto again = t.Add(Read(25, 5));
+        CHECK(again && again->start && again->t == 23, "a new start once armed");
+    }
+    {
+        // limit 0: none.
+        PassageSettings ps = Thresholds();
+        ps.limit = 0;
+        PassageTracker t(ps);
+        for (int w = 0; w < 200; w++)
+            t.Add(Read(w, 5));
+        CHECK(t.Blind(), "no limit: still blind after 200 s");
+    }
+}
 } // namespace
 
 int main()
@@ -231,5 +301,6 @@ int main()
     TestEigen();
     TestReading();
     TestTracker();
+    TestTrackerMeansAndLimit();
     return FinishTests("passage");
 }

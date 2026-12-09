@@ -92,9 +92,9 @@ namespace dlidar
             header->version_minor = 2;
             header->point_data_format = 1;
             header->point_data_record_length = 28;
-            header->x_scale_factor = 0.0001;
-            header->y_scale_factor = 0.0001;
-            header->z_scale_factor = 0.0001;
+            header->x_scale_factor = kLazCoordinateScale;
+            header->y_scale_factor = kLazCoordinateScale;
+            header->z_scale_factor = kLazCoordinateScale;
             header->number_of_point_records = (laszip_U32)count;
             header->number_of_points_by_return[0] = (laszip_U32)count;
             header->max_x = max_x;

@@ -72,7 +72,7 @@ namespace dlidar
                         HandOff();
                         window_ = w;
                     }
-                    current_.push_back({p.x, p.y, p.z, p.time});
+                    current_.push_back({LazCoordinate(p.x), LazCoordinate(p.y), LazCoordinate(p.z), p.time});
                 }
             }
             catch (...)

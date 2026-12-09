@@ -325,6 +325,7 @@ const std::vector<Key> &Schema()
 		{"blind_passage", "min_neighbours", [](const Value &v, S &s) { return Count(v, 3, 1000, s.blind_passage.min_neighbours); }},
 		{"blind_passage", "min_pieces", [](const Value &v, S &s) { return Count(v, 1, 1000000, s.blind_passage.min_pieces); }},
 		{"blind_passage", "persist", [](const Value &v, S &s) { return Count(v, 1, 600, s.blind_passage.persist); }},
+		{"blind_passage", "limit", [](const Value &v, S &s) { return Number(v, 0.0, 86400.0, s.blind_passage.limit); }},
 		{"blind_passage", "on", [](const Value &v, S &s) { return Number(v, 0.0, 1e12, s.blind_passage.on); }},
 		{"blind_passage", "off", [](const Value &v, S &s) { return Number(v, 0.0, 1e12, s.blind_passage.off); }},
 		{"livox_mid360s", "drop_low_confidence",

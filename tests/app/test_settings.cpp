@@ -257,18 +257,18 @@ void TestBlindPassage()
 	const dlidar::PassageSettings &p = d.blind_passage;
 	CHECK(p.enabled && p.reading == "l_min" && p.voxel == 0.10 && p.radius == 0.30 && p.min_neighbours == 8 &&
 			  p.flatness_max == 0.05 && p.min_pieces == 50 && p.min_range == 0.5 && p.max_range == 20 && p.persist == 3 &&
-			  !p.has_thresholds,
+			  p.limit == 30 && !p.has_thresholds,
 		  "draft defaults, no thresholds");
 
 	DeviceSettings s;
 	CHECK(ParseError("[blind_passage]\nenabled = false\nreading = \"ratio\"\nvoxel = 0.05\nradius = 0.2\nmin_neighbours = 6\n"
-					 "flatness_max = 0.04\nmin_pieces = 30\nmin_range = 1\nmax_range = 30\non = 0.1\noff = 0.2\npersist = 4\n",
+					 "flatness_max = 0.04\nmin_pieces = 30\nmin_range = 1\nmax_range = 30\non = 0.1\noff = 0.2\npersist = 4\nlimit = 0\n",
 					 &s) == "",
 		  "full section");
 	const dlidar::PassageSettings &q = s.blind_passage;
 	CHECK(!q.enabled && q.reading == "ratio" && q.voxel == 0.05 && q.radius == 0.2 && q.min_neighbours == 6 &&
 			  q.flatness_max == 0.04 && q.min_pieces == 30 && q.min_range == 1 && q.max_range == 30 && q.has_thresholds &&
-			  q.on == 0.1 && q.off == 0.2 && q.persist == 4,
+			  q.on == 0.1 && q.off == 0.2 && q.persist == 4 && q.limit == 0,
 		  "full section values");
 	CHECK(ParseError("[blind_passage]\non = 1000000000\noff = 2000000000\n", &s) == "" && s.blind_passage.has_thresholds &&
 			  s.blind_passage.on == 1e9 && s.blind_passage.off == 2e9,
@@ -292,6 +292,7 @@ void TestBlindPassage()
 		{"[blind_passage]\nradius = -1\n", ":2:", "radius: must be from"},
 		{"[blind_passage]\npersist = 0\n", ":2:", "persist: must be from 1 to 600"},
 		{"[blind_passage]\npersist = 2.5\n", ":2:", "must be an integer"},
+		{"[blind_passage]\nlimit = -1\n", ":2:", "limit: must be from 0"},
 		{"[blind_passage]\nmin_pieces = \"50\"\n", ":2:", "must be an integer"},
 		{"[blind_passage]\non = \"low\"\n", ":2:", "on: must be a number"},
 		{"[blind_passage]\nenabled = 1\n", ":2:", "must be"},

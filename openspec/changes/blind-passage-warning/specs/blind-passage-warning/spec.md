@@ -45,6 +45,28 @@ The scanner SHALL decide on the chosen reading, `[blind_passage] reading`: `l_mi
 - **WHEN** the recording stops during a blind passage
 - **THEN** an end is reported for the last window, with the note `recording_end` and its duration
 
+### Requirement: Event values are means over the deciding windows
+A start SHALL carry the mean of the deciding reading and the mean weak axis (the eigenvector of the largest eigenvalue of the sum of `a aᵀ`, largest component positive) over the deciding run's windows; an end over the stretch's read windows before its recovering run, or over the whole stretch when it ended by the limit or at the recording end.
+
+#### Scenario: Start mean
+- **WHEN** a start is decided by windows reading 2, 4 and 9
+- **THEN** its value is 5
+
+### Requirement: A blind passage is shown for at most `limit`
+With `limit` > 0, a stretch SHALL end at the end of the first read window at which `limit` seconds have passed since its decision, with the note `limit`, and time and decision time both that window's end. Then no stretch SHALL start until every read window over `persist` seconds is at or above `off`, which re-arms the rule without an event.
+
+#### Scenario: The limit
+- **WHEN** `limit` is 30 s and a stretch decided at 42 s stays below `off`
+- **THEN** it ends at 72 s with the note `limit`, and no new stretch starts until the reading has been at or above `off` for `persist` seconds
+
+### Requirement: Readings equal dMapper's from the LAZ
+The readings SHALL be computed from the coordinates as the LAZ stores them (0.1 mm grid), so the live detector, the replay and dMapper's `tools/blind_passage.py` give the same windows and events.
+
+#### Scenario: dMapper's reference
+- **WHEN** `blind_passage_replay` runs on dMapper's recordings 9, 3 and 4 with `on` 50, `off` 100, `persist` 5 and `limit` 30
+- **THEN** `tools/compare_passage.py` finds every window's counts equal, its readings within 1e-6, and every event's times, note and means equal to dMapper's
+
+
 ### Requirement: The recording is never affected
 The detector SHALL NOT block, delay or change the recording:
 - When it is still busy with an earlier window, it SHALL skip windows and log them as dropped.

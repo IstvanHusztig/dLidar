@@ -149,7 +149,7 @@ All format 1 keys are unchanged (including its own `"format_version": 1`, the ve
 | Key | Since | Value |
 |---|---|---|
 | `recording_format_version` | 2 | The format: 2, 3, 4 or 5 |
-| `blind_passage` | 5 | The blind-passage detector's settings: `{"enabled", "reading", "voxel_m", "radius_m", "min_neighbours", "flatness_max", "min_pieces", "min_range_m", "max_range_m", "thresholds" ({"on", "off"} or null: readings only), "persist_s", "window_s"}` (`PassageSettingsJson`, `src/domain/passage/blind_passage.h`). |
+| `blind_passage` | 5 | The blind-passage detector's settings: `{"enabled", "reading", "voxel_m", "radius_m", "min_neighbours", "flatness_max", "min_pieces", "min_range_m", "max_range_m", "thresholds" ({"on", "off"} or null: readings only), "persist_s", "limit_s" (added after format 6 without a new version: readers ignore keys they do not know), "window_s"}` (`PassageSettingsJson`, `src/domain/passage/blind_passage.h`). |
 | `point_confidence_filter` | 4 | Mid-360S only: the confidence policy used, `off`, `legacy`, `low` or `strict`. |
 | `sensor_model` | 3 | `"unitree_l2"` or `"livox_mid360s"`. |
 | `imu_position_m` | 3 | Only if the sensor knows it (the Mid-360S does, the L2 does not): `[x, y, z]`, the IMU's position relative to the LiDAR origin in m, in the output frame (after the mount), 5 decimals. |
@@ -160,7 +160,7 @@ All format 1 keys are unchanged (including its own `"format_version": 1`, the ve
 
 ## `eventsNNNN.tsv` and `passageNNNN.tsv` (from format 5)
 
-The blind-passage detector (openspec `blind-passage-warning`, after dMapper's reference `tools/blind_passage.py`): in a smooth tunnel or a straight corridor no surface faces along the passage, and odometry cannot hold its position along it. During the recording, per 1 s window of recording time (`floor(t)`, `t` the LAZ `gps_time`), it takes that window's points as written to the LAZ (mounted frame, after the point filter), keeps those with `min_range <= |p| <= max_range`, thins them to one centroid per `voxel` cube, makes a centroid a flat piece when the centroids within `radius` (itself included) are at least `min_neighbours` and the smallest eigenvalue of their covariance is at most `flatness_max` of the sum, and sums `S = Σ n nᵀ` over the pieces' normals. Its eigenvalues `l_min <= l_mid <= l_max` say how well the surfaces constrain each direction; the eigenvector of `l_min` (largest component made positive) is the weak axis, in a blind passage its direction. A window with fewer than `min_pieces` pieces has no reading. A blind passage starts when the deciding reading (`l_min` or `ratio` = `l_min / l_max`) stays below `on` for `persist` read windows, and ends when it stays at or above `off` for `persist` read windows; unread or dropped windows neither start, end nor interrupt a run. The settings are in `timingNNNN.json` (`blind_passage`).
+The blind-passage detector (openspec `blind-passage-warning`, after dMapper's reference `tools/blind_passage.py`): in a smooth tunnel or a straight corridor no surface faces along the passage, and odometry cannot hold its position along it. During the recording, per 1 s window of recording time (`floor(t)`, `t` the LAZ `gps_time`), it takes that window's points as written to the LAZ (mounted frame, after the point filter, coordinates on the LAZ's 0.1 mm grid as a reader gets them back: `LazCoordinate`), keeps those with `min_range <= |p| <= max_range`, thins them to one centroid per `voxel` cube, makes a centroid a flat piece when the centroids within `radius` (itself included) are at least `min_neighbours` and the smallest eigenvalue of their covariance is at most `flatness_max` of the sum, and sums `S = Σ n nᵀ` over the pieces' normals. Its eigenvalues `l_min <= l_mid <= l_max` say how well the surfaces constrain each direction; the eigenvector of `l_min` (largest component made positive) is the weak axis, in a blind passage its direction. A window with fewer than `min_pieces` pieces has no reading. A blind passage starts when the deciding reading (`l_min` or `ratio` = `l_min / l_max`) stays below `on` for `persist` read windows, and ends when it stays at or above `off` for `persist` read windows; unread or dropped windows neither start, end nor interrupt a run. The settings are in `timingNNNN.json` (`blind_passage`).
 
 The detector runs on its own thread and never changes what is recorded: when it is still busy with a window, the next one waits; a newer one replaces the waiting one, which is logged as `dropped`. Both files are tab-separated with a header line, created with the recording (header only when the detector is off or finds nothing and, from format 6, no other warning is raised). Each row is written whole when it is made, so a kill or power loss leaves whole rows; a recovered recording keeps them as they are, and a start without an end means "open until the recording stopped". dMapper reads neither (only `.csv`/`.las`/`.laz`).
 
@@ -172,12 +172,12 @@ The detector runs on its own thread and never changes what is recorded: when it 
 | `t` | s | Recording time (the LAZ `gps_time` clock): the start of the first window of the persisting run (6 decimals) |
 | `decided_t` | s | When it was decided: the end of the window that completed the persistence |
 | `since` | s | The stretch's start: `t` on a start, the start's `t` on an end |
-| `axis_x`, `axis_y`, `axis_z` | — | The weak axis at `decided_t` (the passage's direction), unit vector in the LAZ frame |
+| `axis_x`, `axis_y`, `axis_z` | — | The mean weak axis over the windows `value` averages (the passage's direction; the eigenvector of the largest eigenvalue of `Σ a aᵀ`, largest component positive), unit vector in the LAZ frame |
 | `reading` | — | `l_min` or `ratio` |
-| `value` | per reading | The deciding reading at `decided_t` (9 significant digits) |
-| `l_min`, `ratio` | — | Both readings at `decided_t` |
+| `value` | per reading | The deciding reading's mean (9 significant digits): on a start over the deciding run's windows, on an end over the stretch's windows before the recovered run (an end by `limit`, at the recording end or by a detector failure: the whole stretch) |
+| `l_min`, `ratio` | — | Both readings of the decision window |
 | `duration` | s | End rows: `t − since`; empty on a start |
-| `note` | — | End rows that ended early: `recording_end` (the recording stopped first; `t` = the end of the last window) or `detector_stopped` (the detector failed); else empty |
+| `note` | — | End rows that ended without the surfaces coming back: `limit` (open for `limit` s since its decision; `t` = `decided_t` = the end of the window that reached it; then no start until the reading is at or above `off` for `persist` windows), `recording_end` (the recording stopped first; `t` = the end of the last window) or `detector_stopped` (the detector failed); else empty |
 | `level` | — | From format 6: `warning` or `error` (`Level`, `src/application/ports/device_events.h`; start and end rows: `warning`) |
 | `text` | — | From format 6: the warning's text as the phone and the log get it, tabs and line breaks made spaces, at most 1024 bytes (cut on a UTF-8 boundary) |
 
@@ -199,7 +199,7 @@ These are the values the phone gets in its `blind_passage` / `blind_passage_end`
 | `blind` | — | 1 inside a blind passage after this window, else 0 |
 | `ms` | ms | The time the window took to compute; empty for a dropped window |
 
-`bin/blind_passage_replay lidarNNNN.laz out_dir` writes the same two files from a LAZ, without dropping windows (its input is the LAZ's 0.1 mm coordinates, the live detector's the unrounded points).
+`bin/blind_passage_replay lidarNNNN.laz out_dir` writes the same two files from a LAZ, without dropping windows (its input is the LAZ's 0.1 mm coordinates, as the live detector's). `tools/compare_passage.py passageNNNN.tsv eventsNNNN.tsv windows.csv events.csv` compares them with dMapper's `tools/blind_passage.py` output (reference in `openspec/changes/blind-passage-warning/reference/`, dMapper af54017c): its three recordings match in every window and event.
 
 ## `summaryNNNN.json` (from format 6)
 

@@ -385,7 +385,7 @@ A Mid-360S found sampling while no recording runs (a stop whose idle command was
 
 ### Blind passages
 
-In a smooth tunnel or a straight corridor no surface faces along the passage, and dMapper cannot hold its position along it; a stretch walked only once cannot be repaired afterwards. While recording, the scanner checks every second of recording time whether the surfaces in range constrain every direction (openspec `blind-passage-warning`, docs/recording-format.md). When the weakest direction stays weak for `persist` seconds (3 by default), it sends the warning `blind_passage`; when it stays strong again for `persist` seconds, `blind_passage_end`. What the app does with them is the app's decision.
+In a smooth tunnel or a straight corridor no surface faces along the passage, and dMapper cannot hold its position along it; a stretch walked only once cannot be repaired afterwards. While recording, the scanner checks every second of recording time whether the surfaces in range constrain every direction (openspec `blind-passage-warning`, docs/recording-format.md). When the weakest direction stays weak for `persist` seconds (3 by default), it sends the warning `blind_passage`; when it stays strong again for `persist` seconds, `blind_passage_end`. A passage is shown for at most `limit` seconds (30 by default) from its decision: then `blind_passage_end` comes with note `limit`, and no new passage starts until the surfaces have been strong again for `persist` seconds (a stretch the place cannot clear goes away by itself). The rule is dMapper's (its `tools/blind_passage.py`), and matches its output exactly. dMapper suggests showing it as an advisory ("few features along the passage here"), not as an error. What the app does with them is the app's decision.
 
 - Every connected client gets both within 1 s of `decided_t`, over Bluetooth and the socket. They are never left out, even when other events are (`dropped`).
 - Blind passages are not in `status.get`'s `warnings`; `status.get`'s `blind_passage` gives the open one, so after a reconnect or a `dropped` count the client learns whether one is open.
@@ -398,12 +398,12 @@ In a smooth tunnel or a straight corridor no surface faces along the passage, an
 | `t` | s, recording time: the start of the first second of the persisting run. On `blind_passage` the stretch's start, on `blind_passage_end` the start of the recovered run |
 | `decided_t` | s, recording time when the scanner decided (the end of the second that completed the persistence) |
 | `since` | s, the stretch's start: on `blind_passage` equal to `t`, on `blind_passage_end` the `t` of its `blind_passage`. Pairs an end with its start. |
-| `axis` | `[x, y, z]`, unit vector of the passage's direction in the scanner's mounted frame (the LAZ frame: +X front, +Y left, +Z up), its largest component positive |
+| `axis` | `[x, y, z]`, unit vector of the passage's direction in the scanner's mounted frame (the LAZ frame: +X front, +Y left, +Z up), its largest component positive: the mean over the same seconds as `value` |
 | `reading` | the deciding reading: `l_min` (the smallest eigenvalue of the flat surfaces' normal scatter) or `ratio` (`l_min / l_max`); no other values |
-| `value` | the deciding reading's value at `decided_t` |
-| `l_min`, `ratio` | both readings at `decided_t` |
+| `value` | the deciding reading's mean: on `blind_passage` over the seconds of the deciding run, on `blind_passage_end` over the stretch (the seconds before the recovered run; with note `limit` or `recording_end`, the whole stretch) |
+| `l_min`, `ratio` | both readings of the second that decided it |
 | `duration` | `blind_passage_end` only: s, `t - since` |
-| `note` | `blind_passage_end` only, when it ended early: `recording_end` (the recording stopped during the stretch) or `detector_stopped` (the detector failed; `blind_passage_monitor` is then `false` until the next recording); no other values |
+| `note` | `blind_passage_end` only, when it ended without the surfaces coming back: `limit` (shown for `limit` seconds; `t` = `decided_t` = the end of that second), `recording_end` (the recording stopped during the stretch) or `detector_stopped` (the detector failed; `blind_passage_monitor` is then `false` until the next recording); no other values |
 
 ```
 ← {"event":"warning","seq":31,"data":{"kind":"blind_passage","text":"WARNING: blind passage along (0.98, 0.10, 0.05) since 12.0 s","passage":{"t":12.0,"decided_t":15.0,"since":12.0,"axis":[0.98,0.1,0.05],"reading":"l_min","value":3.2,"l_min":3.2,"ratio":0.004}}}

@@ -42,7 +42,7 @@ Enforcement:
 - `geometry/`:
   - `AxisMap`, the device's mount: a signed axis permutation applied by select-and-negate, so values keep their exact bits.
   - `PointFilter`: the range and intensity rule.
-- `passage/`: blind-passage detection (openspec `blind-passage-warning`, after dMapper's `tools/blind_passage.py`): `PassageSettings`, `ComputePassageReading` (one 1 s window: voxel centroids, flat pieces, the normals' scatter and its eigenvalues, the weak axis), `PassageTracker` (hysteresis plus persistence: `PassageEvent` starts and ends), `SymmetricEigen3` (cyclic Jacobi, no dependency).
+- `passage/`: blind-passage detection (openspec `blind-passage-warning`, after dMapper's `tools/blind_passage.py`): `PassageSettings`, `ComputePassageReading` (one 1 s window: voxel centroids, flat pieces, the normals' scatter and its eigenvalues, the weak axis), `PassageTracker` (hysteresis plus persistence and the `limit`, as dMapper's rule: `PassageEvent` starts and ends with the mean reading and axis, `AxisMean`); the detector reads coordinates as the LAZ stores them (`LazCoordinate`, `src/domain/recording/point_record.h`), so live and replay readings equal dMapper's from the LAZ, `SymmetricEigen3` (cyclic Jacobi, no dependency).
 
 **Application (`src/application/`)**
 - `ports/`:

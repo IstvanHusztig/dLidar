@@ -37,7 +37,8 @@
 ## 6. Match dMapper's reference (waits for its frozen settings and outputs)
 
 - [ ] 6.1 Put dMapper's frozen values into the defaults (`on`, `off`, `reading` and the rest). Verify: the settings test asserts them.
-- [ ] 6.2 Run `blind_passage_replay` on recording 9, Livox 3 and Livox 4, and compare row for row with dMapper's per-window tables and events (`tools/compare_passage.py`): counts equal, eigenvalues within 1e-6 relative, events equal. Verify: the script reports all three recordings matching.
+- [x] 6.2 Run `blind_passage_replay` on recording 9, Livox 3 and Livox 4, and compare row for row with dMapper's per-window tables and events (`tools/compare_passage.py`): counts equal, eigenvalues within 1e-6 relative, events equal. Verify: the script reports all three recordings matching.
+  Done 2026-12-09 against dMapper af54017c (`reference/`): all 853 windows and 20 events of recordings 9, 3 and 4 match. Needed: double coordinates on the LAZ grid (`LazCoordinate`, float32 put boundary points in the other cube), the mean reading and axis of events, and the `limit` setting (30 s, note `limit`, re-arm).
 - [ ] 6.3 Live against replay: record (or replay with `replay_capture --blind-passage` at real speed) and compare `passageNNNN.tsv` with `blind_passage_replay` on the same LAZ. Verify: the windows not dropped agree within tolerance.
 
 ## 7. Cost and field check on the dev board
