@@ -456,7 +456,7 @@ void TestDocumentExamples()
                                     {"hello", "status.get", "info.get", "recording.start", "recording.stop",
                                      "system.shutdown", "wifi.connect", "wifi.status", "log.get", "scans.list",
                                      "scans.rename", "scans.delete", "scans.summary"},
-                                    {"state", "warning", "progress", "summary"})),
+                                    {"state", "warning", "progress", "summary", "sensor"})),
           "hello example");
     CHECK(replies.count(EncodeCommandResult(5, true, DeviceState::Idle)), "recording.start example");
     CHECK(replies.count(EncodeShutdownResult(9, true)), "system.shutdown example");

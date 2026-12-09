@@ -56,4 +56,6 @@
 
 - **The SDK is open between recordings.** It holds its UDP ports, but that is the same as after a successful recording today.
 - **Reconnecting re-inits the SDK** (Uninit/Init) at most every 15 s while the link is up but the sensor is silent. Each reconnect writes one "Livox SDK … started" line.
+- **An unreachable L2 under watch** is opened again every 15 s, and the L2 SDK prints its own failure line each time (the Livox `Reason()` dedupe does not cover it). Accepted while no L2 is in use.
+- **Change detection is kept twice**: `HealthMonitor` starts fresh each recording, so it may repeat the controller's last status once at a recording's start. That is harmless: the phone shows the same thing again.
 - **Idle is forced while no recording runs.** Someone testing the sensor with Livox Viewer while dLidar's service runs will see it set back to idle. The service must be stopped for that, as it must already be for `bin/dLidar` by hand.

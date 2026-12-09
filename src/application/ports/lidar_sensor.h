@@ -103,15 +103,18 @@ namespace dlidar
         virtual std::optional<float> LensDirtiness() { return std::nullopt; }
         virtual PacketDiagnostics *Diagnostics() { return nullptr; }
         // The sensor's own health report, if it gives one (cached, non-blocking;
-        // still readable after a failed Prepare).
+        // still readable after a failed Prepare). Empty when the last report
+        // is stale: a report that stopped coming counts as none.
         virtual std::optional<SensorHealth> Health() { return std::nullopt; }
         // While no recording runs (openspec scanner-recovery): keep or try a
         // connection so Health() stays current. Called about once a second;
         // must not block for long. Default: nothing.
         virtual void Watch() {}
-        // Why the last Prepare() failed: one sentence, lower-case start, ending
-        // with '.', no prefix ("the sensor did not start: " goes before it);
-        // empty if the sensor does not say (still readable after a failed Prepare).
+        // Why the sensor is not available: why the last Prepare() failed, or,
+        // between recordings, why Watch() has no connection. One sentence,
+        // lower-case start, ending with '.', no prefix ("the sensor did not
+        // start: " goes before it); empty if the sensor does not say (still
+        // readable after a failed Prepare).
         virtual std::string StartFailure() { return std::string(); }
 
         virtual void Stop() = 0;

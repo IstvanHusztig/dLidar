@@ -110,7 +110,19 @@ public:
     }
     std::optional<float> LensDirtiness() override { return sensor_->LensDirtiness(); }
     dlidar::PacketDiagnostics *Diagnostics() override { return sensor_->Diagnostics(); }
-    std::optional<dlidar::SensorHealth> Health() override { return sensor_ ? sensor_->Health() : last_health_; }
+    std::optional<dlidar::SensorHealth> Health() override
+    {
+        if (!sensor_)
+            return last_health_;
+        std::optional<dlidar::SensorHealth> h = sensor_->Health();
+        if (h)
+        {
+            // Seen during a recording too: a later silence is then noticed.
+            reports_ = true;
+            last_seen_ = std::chrono::steady_clock::now();
+        }
+        return h;
+    }
     std::string StartFailure() override
     {
         if (!sensor_)

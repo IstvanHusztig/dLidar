@@ -46,10 +46,10 @@ Enforcement:
 
 **Application (`src/application/`)**
 - `ports/`:
-  - `LidarSensor`: the sensor contract. Its optional `Health()` (openspec `livox-diagnostics`) is the sensor's own report: `SensorHealth` (`fault` and `warning`, a readable `text`, `generation` / `warning_generation` counted up per new fault / warning), cached and non-blocking; the optional `StartFailure()` says why the last `Prepare` failed.
+  - `LidarSensor`: the sensor contract. Its optional `Health()` (openspec `livox-diagnostics`) is the sensor's own report: `SensorHealth` (`fault` and `warning`, a readable `text`, `generation` / `warning_generation` counted up per new fault / warning), cached and non-blocking, with the sensor's own work `state`; empty when the sensor gives none or its last report is stale (the Mid-360S: older than 5 s). The optional `StartFailure()` says why the sensor is not available: why the last `Prepare` failed, or, between recordings, why the watch has no connection. The optional `Watch()` (openspec `scanner-recovery`) runs about once a second between recordings on the controller's worker, never during one.
   - `RecordingStorage`; `HasRoom` (after each `Append`, on the writer thread) stops a recording that would not fit on the disk, which is then saved normally.
-  - `DeviceEvents`: an output channel.
-  - `DeviceControl`: the commands an input channel gives (`Status`, `StartRecording`, `StopRecording`); `ScannerController` implements it.
+  - `DeviceEvents`: an output channel. `OnSensor(SensorStatus)` (openspec `scanner-recovery`): the sensor's connection, cause and health, on each change a user would see.
+  - `DeviceControl`: the commands an input channel gives (`Status`, `StartRecording`, `StopRecording`, optional `ClearError()`); `ScannerController` implements it.
   - `StorageSpace`: free space where the recordings go (`FileRecordingStorage` implements it).
   - `ScanStore`: the recording folders in the output directory (`List` a page newest first with a cursor, `Rename` never replacing, `Delete`, `Summary` (a scan's `ScanSummary`: its summary and warnings), `FolderName(location)`); `FileScanStore` implements it.
   - `PowerControl`: powering the device off for a remote client (`RequestShutdown()`: save any recording, then power off, in the background; false while one is under way); `PowerDown` in `src/app/power_down.h` implements it.
@@ -180,7 +180,7 @@ New code and refactors follow the SOLID principles on top of the dependency rule
 - **Single responsibility:** a class has one reason to change. `CaptureTiming` owns the timing, `ChunkAssembler` the chunks, `laz_encoder.cpp` is the only LASzip user (encoding, and reading for the offline tools). When a class gains a second job, split it instead of growing it.
 - **Open/closed:** a new sensor, input or output channel is a new adapter wired in `main.cpp`, not an edit of the core (see "How to add …"). If a feature needs a core change, extend a port or add one rather than branching on the concrete adapter.
 - **Liskov substitution:** every implementation of a port keeps its contract, so `FakeSensor`, `SyntheticL2Source`/`LiveL2Source` and `MemoryStorage`/`FileRecordingStorage` are interchangeable. What the port documents (units, frame, clock, return value on failure, threads) holds for each of them; the core tests with fakes only prove something because of this.
-- **Interface segregation:** ports stay small and shaped by the use case that calls them. Optional capabilities get a default (`LensDirtiness()`, `Diagnostics()`, `Health()`, `StartFailure()`) so a sensor without them implements nothing extra; a method only one adapter needs does not go on a shared port.
+- **Interface segregation:** ports stay small and shaped by the use case that calls them. Optional capabilities get a default (`LensDirtiness()`, `Diagnostics()`, `Health()`, `StartFailure()`, `Watch()`) so a sensor without them implements nothing extra; a method only one adapter needs does not go on a shared port.
 - **Dependency inversion:** the core depends on ports, never on adapters, and receives them by reference or injection. Adapters are constructed only in `src/app/`.
 
 Byte-identical recordings come first: a SOLID cleanup that would change output goes to "Deferred" instead (like the timing report JSON).
@@ -193,7 +193,7 @@ Byte-identical recordings come first: a SOLID cleanup that would change output g
    - IMU samples in the same frame, in m/s² and rad/s, stamped on the same clock as the points
    - one record per packet with the host arrival time
 2. Fields of `PointRecord` the sensor does not have are 0.
-3. Provide its default `PointFilter`, and optionally `LensDirtiness()`, `Diagnostics()` (its own `packetstate` columns), `Health()` (its own fault and warning report) and `StartFailure()`.
+3. Provide its default `PointFilter`, and optionally `LensDirtiness()`, `Diagnostics()` (its own `packetstate` columns), `Health()` (its own fault and warning report), `StartFailure()` and `Watch()` (what to do between recordings, such as keeping the sensor idle).
 4. Add a CMake library for it, and a case for it in `src/app/sensor_factory.cpp`. Add its section to the settings (`src/app/settings.cpp`, with its defaults in `device_config.h`, and the table in `docs/manual.html`).
 
 No core change is needed; `tests/application/fake_sensor.h` is a minimal example.
