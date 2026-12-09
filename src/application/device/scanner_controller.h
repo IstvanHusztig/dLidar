@@ -85,6 +85,24 @@ namespace dlidar
         // Ends the running recording normally (its files are finished). No-op when idle.
         void StopRecording() override { stop_ = true; }
 
+        // Error -> Idle, once the failed recording's Error has reached the
+        // channels and no start is pending; the warnings and last_ok stay.
+        bool ClearError() override
+        {
+            // Held while Idle is sent, so a start right after cannot overtake it.
+            std::lock_guard<std::mutex> publish(publish_mutex_);
+            DeviceStatus s;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (shutdown_ || status_.state != DeviceState::Error || start_pending_ || finished_ != accepted_)
+                    return false;
+                status_.state = DeviceState::Idle;
+                s = status_;
+            }
+            Forward([&] { events_.OnState(s); });
+            return true;
+        }
+
         DeviceStatus Status() const override
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -110,6 +128,7 @@ namespace dlidar
         const std::atomic<bool> *process_stop_;
 
         mutable std::mutex mutex_;
+        std::mutex publish_mutex_; // orders ClearError's Idle against the worker's states
         std::condition_variable cv_;
         DeviceStatus status_;
         bool shutdown_ = false;
@@ -192,7 +211,10 @@ namespace dlidar
                 if (final_state)
                     ended_ = true;
             }
-            Forward([&] { events_.OnState(s); });
+            {
+                std::lock_guard<std::mutex> publish(publish_mutex_);
+                Forward([&] { events_.OnState(s); });
+            }
             if (final_state)
             {
                 {

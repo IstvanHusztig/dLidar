@@ -244,7 +244,9 @@ namespace dlidar::phone
             std::cout << c.Kind() << ": " << what << " refused, the last recording is still being saved" << std::endl;
             return EncodeError(r.id, kBusy, "the last recording is still being saved; try again when it is idle");
         }
-        if (res.accepted)
+        if (res.accepted && !start && res.state_seen == DeviceState::Error)
+            std::cout << c.Kind() << ": stop, error cleared" << std::endl;
+        else if (res.accepted)
             std::cout << c.Kind() << ": " << what << std::endl;
         else
             std::cout << c.Kind() << ": " << what << " ignored, " << StateName(res.state_seen) << std::endl;

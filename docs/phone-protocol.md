@@ -97,7 +97,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 
 | Field | Meaning |
 |---|---|
-| `state` | `idle`, `preparing` (sensor start-up), `recording`, `finalizing` (files being finished) or `error`. `error` lasts until the next recording starts; a start is accepted in `error` as in `idle`. |
+| `state` | `idle`, `preparing` (sensor start-up), `recording`, `finalizing` (files being finished) or `error`. `error` lasts until the next recording starts or a `recording.stop` clears it; a start is accepted in `error` as in `idle`. |
 | `chunks`, `points` | of the current or last recording (unsigned 64-bit for `points`) |
 | `last_ok` | the last finished recording was saved completely; `true` before the first recording |
 | `location` | an absolute path, never empty: the scan folder of the current recording from Recording on, and of the last one afterwards (`/home/pi/PointCloudDump/dLidar-scan-0007`); the output directory before the first recording since dLidar started |
@@ -154,12 +154,12 @@ A start from `error` answers `{"accepted":true,"state":"error"}`. Whether the se
 
 ### `recording.stop`
 
-Stops the running recording, as a short press of the record button does in `preparing` or `recording`: the files are saved normally. No arguments.
+Stops the running recording, as a short press of the record button does in `preparing` or `recording`: the files are saved normally. In `error` it clears the error: the state goes back to `idle` (openspec `scanner-recovery`). No arguments.
 
 | Answer | When |
 |---|---|
-| `accepted:true` | the state was `recording` (then `finalizing` and `idle` follow) or `preparing` (the start-up is abandoned, no files are written, and `idle` follows) |
-| `accepted:false` | nothing to do: the state was `idle`, `error` or `finalizing` |
+| `accepted:true` | the state was `recording` (then `finalizing` and `idle` follow), `preparing` (the start-up is abandoned, no files are written, and `idle` follows) or `error` (the user has seen the error: the `idle` state event follows; `last_ok` and `warnings` stay until the next start) |
+| `accepted:false` | nothing to do: the state was `idle` or `finalizing` |
 
 ```
 → {"v":1,"id":7,"cmd":"recording.stop"}

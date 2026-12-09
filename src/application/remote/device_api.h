@@ -73,11 +73,17 @@ namespace dlidar
         }
 
         // Stops the recording that is preparing or running (its files are
-        // saved, a start-up is abandoned); nothing to do in any other state.
+        // saved, a start-up is abandoned); in Error it goes back to Idle
+        // (openspec scanner-recovery); nothing to do in any other state.
         CommandResult Stop() const
         {
             CommandResult r;
             r.state_seen = control_.Status().state;
+            if (r.state_seen == DeviceState::Error)
+            {
+                r.accepted = control_.ClearError();
+                return r;
+            }
             r.accepted = r.state_seen == DeviceState::Preparing || r.state_seen == DeviceState::Recording;
             if (r.accepted)
                 control_.StopRecording();

@@ -19,5 +19,9 @@ namespace dlidar
 
         // Ends the running recording normally. No-op when idle.
         virtual void StopRecording() = 0;
+
+        // Error -> Idle without a recording (openspec scanner-recovery): the
+        // user has seen the error. True if it did; false in any other state.
+        virtual bool ClearError() { return false; }
     };
 }

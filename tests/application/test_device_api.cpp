@@ -141,6 +141,13 @@ struct FakeControl : DeviceControl
         return true;
     }
     void StopRecording() override { stops++; }
+    bool ClearError() override
+    {
+        if (state != DeviceState::Error)
+            return false;
+        state = DeviceState::Idle;
+        return true;
+    }
 };
 
 void TestCommandsPerState()
@@ -153,7 +160,7 @@ void TestCommandsPerState()
     } cases[] = {
         {DeviceState::Idle, true, false, false},       {DeviceState::Preparing, false, false, true},
         {DeviceState::Recording, false, false, true},  {DeviceState::Finalizing, false, true, false},
-        {DeviceState::Error, true, false, false},
+        {DeviceState::Error, true, false, true}, // stop clears the error (openspec scanner-recovery)
     };
     for (const Want &w : cases)
     {
@@ -170,7 +177,9 @@ void TestCommandsPerState()
         DeviceApi api2(d, nullptr, Info());
         r = api2.Stop();
         CHECK(r.accepted == w.stop_accepted && !r.busy && r.state_seen == w.state, "stop in %s", StateName(w.state));
-        CHECK(d.stops == (w.stop_accepted ? 1 : 0), "stop called in %s", StateName(w.state));
+        CHECK(d.stops == (w.stop_accepted && w.state != DeviceState::Error ? 1 : 0), "stop called in %s",
+              StateName(w.state));
+        CHECK(w.state != DeviceState::Error || d.state == DeviceState::Idle, "error cleared");
     }
 }
 
@@ -196,6 +205,33 @@ void TestCommandsWithController()
         CHECK(c.Status().state == DeviceState::Idle && storage.closes == 1, "saved");
         r = api.Stop();
         CHECK(!r.accepted && r.state_seen == DeviceState::Idle, "stop while idle");
+    }
+    {
+        // Stop in Error goes back to Idle; the warnings and last_ok stay, and a
+        // start works as before (openspec scanner-recovery).
+        FakeSensor sensor;
+        sensor.prepare_ok = false;
+        MemoryStorage storage;
+        RecordingEvents events;
+        ScannerController c(sensor, storage, events, Config());
+        DeviceApi api(c, nullptr, Info());
+        CHECK(api.Start().accepted, "start");
+        c.WaitIdle();
+        CHECK(c.Status().state == DeviceState::Error, "error");
+        CommandResult r = api.Stop();
+        CHECK(r.accepted && r.state_seen == DeviceState::Error, "stop in error accepted");
+        CHECK(c.Status().state == DeviceState::Idle && !c.Status().last_ok, "idle, last_ok still false");
+        std::vector<std::string> states = events.States();
+        CHECK((states == std::vector<std::string>{"preparing", "error", "idle"}), "states %zu", states.size());
+        r = api.Stop();
+        CHECK(!r.accepted && r.state_seen == DeviceState::Idle, "a second stop: nothing to do");
+        sensor.prepare_ok = true;
+        sensor.endless = true;
+        CHECK(api.Start().accepted, "start after the error was cleared");
+        CHECK(WaitFor([&] { return c.Status().state == DeviceState::Recording; }), "recording");
+        api.Stop();
+        c.WaitIdle();
+        CHECK(c.Status().state == DeviceState::Idle && c.Status().last_ok, "saved");
     }
     {
         // Busy while the last recording is being saved (a slow disk).
