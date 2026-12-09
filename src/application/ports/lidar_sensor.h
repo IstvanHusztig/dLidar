@@ -104,8 +104,9 @@ namespace dlidar
         // The sensor's own health report, if it gives one (cached, non-blocking;
         // still readable after a failed Prepare).
         virtual std::optional<SensorHealth> Health() { return std::nullopt; }
-        // Why the last Prepare() failed, one sentence without a prefix; empty
-        // if the sensor does not say (still readable after a failed Prepare).
+        // Why the last Prepare() failed: one sentence, lower-case start, ending
+        // with '.', no prefix ("the sensor did not start: " goes before it);
+        // empty if the sensor does not say (still readable after a failed Prepare).
         virtual std::string StartFailure() { return std::string(); }
 
         virtual void Stop() = 0;

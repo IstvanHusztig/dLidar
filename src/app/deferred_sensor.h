@@ -13,7 +13,8 @@
 class DeferredSensor : public dlidar::LidarSensor
 {
 public:
-    // Opens the sensor; on failure nullptr, with the reason in `why` if known.
+    // Opens the sensor; on failure nullptr, with the reason in `why` if known
+    // (as LidarSensor::StartFailure()).
     using Open = std::function<std::unique_ptr<dlidar::LidarSensor>(std::string &why)>;
     explicit DeferredSensor(Open open) : open_(std::move(open)) {}
 

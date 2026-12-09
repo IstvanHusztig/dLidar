@@ -75,7 +75,7 @@ std::unique_ptr<dlidar::LidarSensor> OpenSensor(const DeviceSettings &settings, 
             s.confidence_policy == "strict" ? dlidar::livox::ConfidencePolicy::Strict : dlidar::livox::ConfidencePolicy::Legacy);
 	}
 	default:
-		why = std::string("the sensor ") + SensorKindName(settings.sensor) + " is not supported by this build";
+		why = std::string("the sensor ") + SensorKindName(settings.sensor) + " is not supported by this build.";
 		std::cerr << "The sensor " << SensorKindName(settings.sensor) << " is not supported by this build." << std::endl;
 		return nullptr;
 	}

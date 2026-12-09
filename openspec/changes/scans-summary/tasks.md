@@ -50,7 +50,7 @@
   Verify: each names format 6 and the command where it lists the others.
 - [x] 6.2 Run ctest. Verify: all tests pass.
 - [ ] 6.3 Run a live test on the dev board: a recording over the local socket, then `scans.summary` for it and for an older scan. Verify: the answers match the files.
-- [x] 6.4 Run the architecture review. Verify: PASS recorded for the final commit.
+- [x] 6.4 Run the architecture review. Verify: PASS recorded for the final commit. (Reviewed with livox-diagnostics: PASS recorded for 55401a8, which contains cf40d39; cf40d39 itself has no approval of its own.)
 
 ## Workflow follow-up
 

@@ -76,14 +76,16 @@ namespace dlidar::livox
             return t;
         }
 
-        // Prints `text` (a sentence) as today and returns it with a lower-case
-        // first letter, for "the sensor did not start: ...".
+        // Prints `text` (a sentence) as today and returns it for "the sensor
+        // did not start: ...", with a leading common word in lower case (never
+        // a name such as Livox).
         std::string Reason(const std::string &text)
         {
             std::cerr << text << std::endl;
             std::string r = text;
-            if (!r.empty() && r[0] >= 'A' && r[0] <= 'Z')
-                r[0] = (char)(r[0] - 'A' + 'a');
+            for (const char *word : {"The ", "This ", "No ", "Cannot "})
+                if (r.compare(0, strlen(word), word) == 0)
+                    r[0] = (char)(r[0] - 'A' + 'a');
             return r;
         }
 

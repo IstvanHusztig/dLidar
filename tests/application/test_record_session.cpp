@@ -390,6 +390,25 @@ void TestStartFailureReason()
         CHECK(std::count(e.begin(), e.end(), expected) == 1, "the reason%s", with_fault ? " and the fault" : "");
         CHECK(storage.opens == 0, "no files");
     }
+    // A warning held at a failed start goes out before the failure.
+    FakeSensor sensor;
+    sensor.prepare_ok = false;
+    SensorHealth h;
+    h.text = "window dirty";
+    h.warning = true;
+    h.warning_generation = 1;
+    sensor.health = h;
+    MemoryStorage storage;
+    RecordingEvents events;
+    RecordSession session(sensor, storage, events, Config());
+    session.Run(StopToken());
+    std::vector<std::string> warnings;
+    for (const std::string &e : events.Events())
+        if (e.rfind("warning:", 0) == 0)
+            warnings.push_back(e);
+    CHECK((warnings == std::vector<std::string>{"warning:WARNING: the sensor reports: window dirty",
+                                                "warning:ERROR: the sensor did not start."}),
+          "sensor_warning, then sensor_failed (%zu)", warnings.size());
 }
 
 void TestSensorWarningDuringRecording()
