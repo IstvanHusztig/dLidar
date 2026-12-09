@@ -1,4 +1,5 @@
 #include "adapters/storage/recovery.h"
+#include "adapters/storage/summary_file.h"
 
 #include "adapters/storage/laz_encoder.h"
 #include "adapters/storage/recording_files.h"
@@ -70,7 +71,7 @@ namespace dlidar
                 return false;
             }
             for (const std::string &name : {ImuCsvName(index), TimingName(index), PacketLogName(index), PacketStateName(index),
-                                            PassageEventsName(index), PassageWindowsName(index)})
+                                            PassageEventsName(index), PassageWindowsName(index), SummaryName(index)})
             {
                 std::string from = JoinPath(dir, name);
                 if (access(from.c_str(), F_OK) != 0)
@@ -86,6 +87,8 @@ namespace dlidar
 
         if (!FinalizePointsTemp(temp_path, target, index, profiles))
             return false;
+        // Its warnings up to the interruption are in its events file.
+        WriteRecordingSummary(target, index);
         std::cout << "Recovered recording is in " << target << std::endl;
         return true;
     }

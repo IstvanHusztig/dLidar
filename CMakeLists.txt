@@ -98,6 +98,8 @@ target_link_libraries(dlidar_journal PUBLIC dlidar_core PRIVATE PkgConfig::SYSTE
 # Storage adapter (src/adapters/storage): recording files; the only code that sees LASzip.
 add_library(dlidar_storage STATIC
     src/adapters/storage/file_scan_store.cpp
+    src/adapters/storage/scan_summary_reader.cpp
+    src/adapters/storage/summary_file.cpp
     src/adapters/storage/laz_encoder.cpp
     src/adapters/storage/recovery.cpp)
 set_target_properties(dlidar_storage PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib)

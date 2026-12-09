@@ -42,9 +42,11 @@ namespace dlidar
     const char *const kPacketLogSuffix = ".bin";
     const char *const kPacketStatePrefix = "packetstate"; // the sensor's diagnostics header, then one row per point packet
     const char *const kPacketStateSuffix = ".tsv";
-    const char *const kPassageEventsPrefix = "events"; // blind-passage starts and ends (format 5)
+    const char *const kPassageEventsPrefix = "events"; // blind-passage starts and ends (format 5), every warning (format 6)
     const char *const kPassageWindowsPrefix = "passage"; // the detector's windows (format 5)
     const char *const kPassageSuffix = ".tsv";
+    const char *const kSummaryPrefix = "summary"; // the scan's summary and warnings (format 6)
+    const char *const kSummarySuffix = ".json";
     const char *const kImuCsvHeader = "gyroX gyroY gyroZ accX accY accZ imuId timestamp timestampUnix\n";
 
     inline std::string JoinPath(const std::string &dir, const std::string &name)
@@ -66,6 +68,7 @@ namespace dlidar
     inline std::string PacketStateName(int index) { return SessionFileName(kPacketStatePrefix, index, kPacketStateSuffix); }
     inline std::string PassageEventsName(int index) { return SessionFileName(kPassageEventsPrefix, index, kPassageSuffix); }
     inline std::string PassageWindowsName(int index) { return SessionFileName(kPassageWindowsPrefix, index, kPassageSuffix); }
+    inline std::string SummaryName(int index) { return SessionFileName(kSummaryPrefix, index, kSummarySuffix); }
 
     // The session number in `name` if it is exactly prefix + 4 digits + suffix, else 0.
     inline int ParseSessionIndex(const std::string &name, const char *prefix, const char *suffix)
@@ -99,7 +102,8 @@ namespace dlidar
                                 ParseSessionIndex(name, kPacketLogPrefix, kPacketLogSuffix),
                                 ParseSessionIndex(name, kPacketStatePrefix, kPacketStateSuffix),
                                 ParseSessionIndex(name, kPassageEventsPrefix, kPassageSuffix),
-                                ParseSessionIndex(name, kPassageWindowsPrefix, kPassageSuffix)});
+                                ParseSessionIndex(name, kPassageWindowsPrefix, kPassageSuffix),
+                                ParseSessionIndex(name, kSummaryPrefix, kSummarySuffix)});
         }
         return highest + 1;
     }
@@ -252,13 +256,14 @@ namespace dlidar
 
     // points_tempNNNN.bin since recording format 3: a magic naming the format
     // it is written in, the record size (uint32) and the RecordingProfile's
-    // sensor id (uint32), then PointRecord records. Formats 4 (kPointsTempMagicV4)
-    // and 5 (kPointsTempMagic) have the layout of format 3 (kPointsTempMagicV3); the magic only says
+    // sensor id (uint32), then PointRecord records. Formats 4 (kPointsTempMagicV4),
+    // 5 (kPointsTempMagicV5) and 6 (kPointsTempMagic) have the layout of format 3 (kPointsTempMagicV3); the magic only says
     // which format the LAZ is labelled with. Format 2 files have
     // kPointsTempMagicV2 and 4 zero bytes in place of the id (they are all L2
     // recordings). A temp file without a magic is from an older build: bare
     // 32-byte PointDLidarV1 records.
-    const char kPointsTempMagic[8] = {'d', 'L', 'p', 't', 's', 'v', '5', '\n'};
+    const char kPointsTempMagic[8] = {'d', 'L', 'p', 't', 's', 'v', '6', '\n'};
+    const char kPointsTempMagicV5[8] = {'d', 'L', 'p', 't', 's', 'v', '5', '\n'};
     const char kPointsTempMagicV4[8] = {'d', 'L', 'p', 't', 's', 'v', '4', '\n'};
     const char kPointsTempMagicV3[8] = {'d', 'L', 'p', 't', 's', 'v', '3', '\n'};
     const char kPointsTempMagicV2[8] = {'d', 'L', 'p', 't', 's', 'v', '2', '\n'};
@@ -279,7 +284,7 @@ namespace dlidar
     struct PointsTempLayout
     {
         uint32_t sensor_id = kPreFormat3SensorId; // the RecordingProfile that recorded it
-        int format_version = 5;   // the recording format it was written in (1 to 5)
+        int format_version = 6;   // the recording format it was written in (1 to 6)
         bool extra = true;        // format 2 records, with the extra-bytes fields
         uint64_t data_offset = 0; // first record
         size_t record_size = sizeof(PointRecord);
@@ -306,14 +311,14 @@ namespace dlidar
         if (n > 0 && !in.read(header, (std::streamsize)n))
             return false;
         size_t m = std::min(n, sizeof kPointsTempMagic);
-        bool v5 = memcmp(header, kPointsTempMagic, m) == 0, v4 = memcmp(header, kPointsTempMagicV4, m) == 0,
+        bool v6 = memcmp(header, kPointsTempMagic, m) == 0, v5 = memcmp(header, kPointsTempMagicV5, m) == 0, v4 = memcmp(header, kPointsTempMagicV4, m) == 0,
              v3 = memcmp(header, kPointsTempMagicV3, m) == 0, v2 = memcmp(header, kPointsTempMagicV2, m) == 0;
-        if ((v5 || v4 || v3 || v2) && (n == kPointsTempHeaderSize || n == bytes))
+        if ((v6 || v5 || v4 || v3 || v2) && (n == kPointsTempHeaderSize || n == bytes))
         {
             // A header cut before its sensor id holds no points; it is finished
             // as an L2 recording, whichever sensor started it.
             bool whole_magic = n >= sizeof kPointsTempMagic;
-            layout.format_version = !whole_magic ? 2 : v5 ? 5 : v4 ? 4 : v3 ? 3 : 2;
+            layout.format_version = !whole_magic ? 2 : v6 ? 6 : v5 ? 5 : v4 ? 4 : v3 ? 3 : 2;
             layout.sensor_id = kPreFormat3SensorId;
             if (layout.format_version >= 3 && n == kPointsTempHeaderSize)
                 memcpy(&layout.sensor_id, header + 12, sizeof layout.sensor_id);

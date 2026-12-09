@@ -18,6 +18,15 @@ namespace
 {
 struct Warnings : DeviceEvents
 {
+    // The blind-passage starts and ends among the warnings seen.
+    std::vector<PassageEvent> PassageEvents()
+    {
+        std::vector<PassageEvent> out;
+        for (const DeviceWarning &d : Seen())
+            if (d.passage)
+                out.push_back(*d.passage);
+        return out;
+    }
     void OnState(const DeviceStatus &) override {}
     void OnWarning(const DeviceWarning &w) override
     {
@@ -93,7 +102,7 @@ void TestWindowsAndEvents()
     for (size_t i = 0; i < rows.size(); i++)
         in_order = in_order && rows[i].reading.window == (int64_t)i && rows[i].reading.points == 100 && !rows[i].dropped;
     CHECK(in_order, "6 windows of 100 points, in order: %zu", rows.size());
-    std::vector<PassageEvent> ev = storage.PassageEvents();
+    std::vector<PassageEvent> ev = w.PassageEvents();
     CHECK(ev.size() == 2 && ev[0].start && ev[0].t == 3 && ev[0].decided_t == 5, "start at 3, decided 5");
     CHECK(ev.size() == 2 && !ev[1].start && ev[1].note == "recording_end" && ev[1].t == 6 && ev[1].since == 3,
           "closed at the recording end");
@@ -199,7 +208,7 @@ void TestOff()
         m.Feed(Points(0, 8, 0.01));
         m.Finish();
     }
-    CHECK(storage.Windows().size() == 8 && storage.PassageEvents().empty() && w.Seen().empty(), "rows only");
+    CHECK(storage.Windows().size() == 8 && w.PassageEvents().empty() && w.Seen().empty(), "rows only");
 }
 } // namespace
 

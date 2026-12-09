@@ -756,6 +756,14 @@ struct FakeScanStore : ScanStore
             page.more = names[i - 1];
         return true;
     }
+    ScanSummary summary; // what Summary gives for any listed name
+    ScanResult Summary(const std::string &name, ScanSummary &out, std::string &) override
+    {
+        if (std::find(names.begin(), names.end(), name) == names.end())
+            return ScanResult::NotFound;
+        out = summary;
+        return ScanResult::Ok;
+    }
     ScanResult Rename(const std::string &name, const std::string &new_name, std::string &) override
     {
         auto it = std::find(names.begin(), names.end(), name);
@@ -809,8 +817,9 @@ void TestScans()
 
     std::vector<std::string> cmds = Ask(server, c, 1, "hello")["result"]["commands"];
     CHECK(std::count(cmds.begin(), cmds.end(), "scans.list") == 1 && std::count(cmds.begin(), cmds.end(), "scans.rename") == 1 &&
-              std::count(cmds.begin(), cmds.end(), "scans.delete") == 1,
-          "hello lists the three");
+              std::count(cmds.begin(), cmds.end(), "scans.delete") == 1 &&
+              std::count(cmds.begin(), cmds.end(), "scans.summary") == 1,
+          "hello lists the four");
 
     r.control.status.state = DeviceState::Recording;
     r.control.status.location = "/rec/dLidar-scan-0030";
@@ -832,6 +841,14 @@ void TestScans()
     CHECK(j["ok"] == false && j["error"]["code"] == "busy", "delete busy: %s", j.dump().c_str());
     j = Ask(server, c, 8, "scans.rename", "{\"name\":\"dLidar-scan-0030\",\"new_name\":\"x\"}");
     CHECK(j["error"]["code"] == "busy", "rename busy");
+    CHECK(Ask(server, c, 33, "scans.summary", "{\"name\":\"dLidar-scan-0030\"}")["error"]["code"] == "busy", "summary busy");
+    out.str("");
+    j = Ask(server, c, 34, "scans.summary", "{\"name\":\"dLidar-scan-0025\"}");
+    CHECK(j["ok"] == true && j["result"]["summary"].is_null() && j["result"]["events"].empty() && out.str().empty(),
+          "another scan's summary while recording, not printed: %s", j.dump().c_str());
+    CHECK(Ask(server, c, 35, "scans.summary", "{\"name\":\"nope\"}")["error"]["code"] == "not_found", "summary not found");
+    CHECK(Ask(server, c, 36, "scans.summary", "{\"name\":\"..\"}")["error"]["code"] == "bad_request", "summary ..");
+    CHECK(Ask(server, c, 37, "scans.summary", "{}")["error"]["code"] == "bad_request", "summary without name");
     r.control.status.state = DeviceState::Idle;
 
     j = Ask(server, c, 9, "scans.rename", "{\"name\":\"dLidar-scan-0029\",\"new_name\":\"Cave entrance\"}");

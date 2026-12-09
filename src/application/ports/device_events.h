@@ -57,6 +57,65 @@ namespace dlidar
         BlindPassageFailed // the detector stopped on an error (log only; the recording goes on)
     };
 
+    // A kind's stable name: the phone protocol's `kind` and the events file's
+    // (eventsNNNN.tsv) kind column.
+    inline const char *WarningKindName(WarningKind kind)
+    {
+        switch (kind)
+        {
+        case WarningKind::LensDirty: return "lens_dirty";
+        case WarningKind::StorageFailed: return "storage_failed";
+        case WarningKind::StorageSlow: return "storage_slow";
+        case WarningKind::StorageLowSpace: return "storage_low_space";
+        case WarningKind::SensorFailed: return "sensor_failed";
+        case WarningKind::SensorSilent: return "sensor_silent";
+        case WarningKind::RecordingFailed: return "recording_failed";
+        case WarningKind::BlindPassage: return "blind_passage";
+        case WarningKind::BlindPassageEnd: return "blind_passage_end";
+        case WarningKind::BlindPassageFailed: return "blind_passage_failed";
+        }
+        return "unknown";
+    }
+
+    // The kind with that name, if any.
+    inline std::optional<WarningKind> WarningKindFromName(const std::string &name)
+    {
+        for (int i = 0; i <= (int)WarningKind::BlindPassageFailed; i++)
+            if (name == WarningKindName((WarningKind)i))
+                return (WarningKind)i;
+        return std::nullopt;
+    }
+
+    // How serious a kind is (openspec scans-summary): errors end or damage a
+    // recording or a part of it, warnings do not.
+    enum class WarningLevel
+    {
+        Warning,
+        Error
+    };
+
+    inline WarningLevel Level(WarningKind kind)
+    {
+        switch (kind)
+        {
+        case WarningKind::StorageFailed:
+        case WarningKind::SensorFailed:
+        case WarningKind::SensorSilent:
+        case WarningKind::RecordingFailed:
+        case WarningKind::BlindPassageFailed:
+            return WarningLevel::Error;
+        case WarningKind::LensDirty:
+        case WarningKind::StorageSlow:
+        case WarningKind::StorageLowSpace:
+        case WarningKind::BlindPassage:
+        case WarningKind::BlindPassageEnd:
+            break;
+        }
+        return WarningLevel::Warning;
+    }
+
+    inline const char *LevelName(WarningLevel level) { return level == WarningLevel::Error ? "error" : "warning"; }
+
     // Kinds that must reach every phone: never dropped from an event queue.
     inline bool KeepWarning(WarningKind k)
     {

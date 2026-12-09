@@ -127,6 +127,7 @@ namespace dlidar::phone
         std::string ScansList(const Request &r);
         std::string ScansRename(Connection &c, const Request &r);
         std::string ScansDelete(Connection &c, const Request &r);
+        std::string ScansSummary(Connection &c, const Request &r);
         std::string ScanError(Connection &c, const Request &r, const char *what, const std::string &name,
                               Scans::Outcome outcome, const std::string &error);
         void OnWifiResult(uint64_t serial, int64_t op, const std::string &ssid, const WifiResult &result);

@@ -1,5 +1,9 @@
 #include "adapters/storage/file_scan_store.h"
 
+#include "adapters/storage/recording_files.h"
+#include "adapters/storage/scan_summary_reader.h"
+#include "adapters/storage/summary_file.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -140,6 +144,35 @@ namespace dlidar
             return ScanResult::Ok;
         error = "cannot delete " + name + ": " + ec.message();
         return ScanResult::Failed;
+    }
+
+    ScanResult FileScanStore::Summary(const std::string &name, ScanSummary &summary, std::string &error)
+    {
+        (void)error;
+        const std::string path = dir_ + "/" + name;
+        if (!IsFolder(path))
+            return ScanResult::NotFound;
+        summary = ScanSummary();
+        // The summary file of the newest recording; older scans have none.
+        const std::string file = NewestRecordingFile(path, kSummaryPrefix, kSummarySuffix);
+        const std::string timing = NewestRecordingFile(path, kTimingPrefix, kTimingSuffix);
+        const std::string events = NewestRecordingFile(path, kPassageEventsPrefix, kPassageSuffix);
+        auto index = [](const std::string &p, const char *prefix, const char *suffix) {
+            return p.empty() ? 0 : ParseSessionIndex(p.substr(p.find_last_of('/') + 1), prefix, suffix);
+        };
+        const int newest = std::max(index(timing, kTimingPrefix, kTimingSuffix), index(events, kPassageEventsPrefix, kPassageSuffix));
+        if (file.empty() || index(file, kSummaryPrefix, kSummarySuffix) < newest || !ReadSummaryFile(file, summary))
+        {
+            summary = ScanSummary();
+            if (!timing.empty())
+                summary.summary = ReadTimingSummary(timing);
+            if (!events.empty() && !ReadScanEvents(events, summary.events, summary.events_recorded))
+                summary.events.clear();
+        }
+        // Renamed or deleted while it was read.
+        if (!IsFolder(path))
+            return ScanResult::NotFound;
+        return ScanResult::Ok;
     }
 
     std::optional<std::string> FileScanStore::FolderName(const std::string &location) const

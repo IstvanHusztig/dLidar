@@ -45,6 +45,16 @@ struct FakeStore : ScanStore
         deletes++;
         return folders.erase(name) ? ScanResult::Ok : ScanResult::NotFound;
     }
+    int summaries = 0;
+    ScanResult Summary(const std::string &name, ScanSummary &summary, std::string &) override
+    {
+        summaries++;
+        if (!folders.count(name))
+            return ScanResult::NotFound;
+        summary = ScanSummary();
+        summary.events_recorded = true;
+        return ScanResult::Ok;
+    }
     std::optional<std::string> FolderName(const std::string &location) const override
     {
         const std::string base = "/out/";
@@ -91,8 +101,15 @@ void TestBusyAndActive()
         CHECK(scans.Delete("dLidar-scan-0002", error) == Scans::Outcome::Busy && error.find("dLidar-scan-0002") != std::string::npos,
               "delete busy in %s", StateName(s));
         CHECK(scans.Rename("dLidar-scan-0002", "x", error) == Scans::Outcome::Busy, "rename busy in %s", StateName(s));
+        ScanSummary summary;
+        CHECK(scans.Summary("dLidar-scan-0002", summary, error) == Scans::Outcome::Busy, "summary busy in %s", StateName(s));
     }
-    CHECK(store.deletes == 0 && store.renames == 0, "the store was not asked");
+    CHECK(store.deletes == 0 && store.renames == 0 && store.summaries == 0, "the store was not asked");
+    {
+        ScanSummary summary;
+        CHECK(scans.Summary("dLidar-scan-0001", summary, error) == Scans::Outcome::Ok && summary.events_recorded,
+              "another scan's summary while recording");
+    }
     ScanPage page;
     std::optional<std::string> active;
     CHECK(scans.List(ScanQuery(), page, active, error) && active == std::optional<std::string>("dLidar-scan-0002") &&
@@ -120,7 +137,11 @@ void TestResults()
     CHECK(scans.Delete("..", error) == Scans::Outcome::BadName, "delete ..");
     CHECK(scans.Rename("dLidar-scan-0001", "../x", error) == Scans::Outcome::BadName, "rename to ../x");
     CHECK(scans.Rename("a/b", "x", error) == Scans::Outcome::BadName, "rename a/b");
-    CHECK(store.deletes == 0 && store.renames == 0, "the store was not asked");
+    ScanSummary summary;
+    CHECK(scans.Summary("..", summary, error) == Scans::Outcome::BadName && scans.Summary("a/b", summary, error) == Scans::Outcome::BadName,
+          "summary of .. or a/b");
+    CHECK(store.deletes == 0 && store.renames == 0 && store.summaries == 0, "the store was not asked");
+    CHECK(scans.Summary("nope", summary, error) == Scans::Outcome::NotFound, "summary not found");
     CHECK(scans.Delete("nope", error) == Scans::Outcome::NotFound, "not found");
     CHECK(scans.Rename("dLidar-scan-0001", "dLidar-scan-0002", error) == Scans::Outcome::Exists, "exists");
 }

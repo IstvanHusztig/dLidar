@@ -84,7 +84,6 @@ namespace dlidar::phone
     std::string EncodeResultEvent(uint64_t seq, uint64_t dropped, int64_t op, const std::string &code,
                                   const std::string &message);
 
-    const char *WarningKindName(WarningKind kind); // lens_dirty, storage_failed, ...
 
     // wifi.connect and wifi.status (openspec phone-link-wifi). The password
     // is in no encoded message and no error text.
@@ -131,6 +130,12 @@ namespace dlidar::phone
     // entries that fit kMaxMessageBytes; when it stops early, `more` is the
     // cursor of the last entry sent. `active`: the folder being recorded.
     std::string EncodeScanPage(int64_t id, const ScanPage &page, const std::optional<std::string> &active);
+    // scans.summary (openspec scans-summary): {"summary": {imu_mode, decision,
+    // imu_in, imu_out, lost_samples} | null, "events": [{t, level, kind, text,
+    // passage?}], "events_recorded", "truncated"?}: the events in the order
+    // raised while the answer fits kMaxMessageBytes; `truncated` counts the
+    // ones left out (only when some are).
+    std::string EncodeScanSummary(int64_t id, const ScanSummary &summary);
     // A command that has nothing to report: {"id":N,"ok":true,"result":{}}.
     std::string EncodeEmptyResult(int64_t id);
 }

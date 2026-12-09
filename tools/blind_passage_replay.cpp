@@ -10,6 +10,7 @@
 // defaults); --on/--off/--reading override them. Prints one line per window
 // and the median / p99 / max time per window.
 #include "adapters/storage/laz_reader.h"
+#include "adapters/storage/file_event_log.h"
 #include "adapters/storage/passage_log_file.h"
 #include "app/settings.h"
 #include "domain/passage/blind_passage.h"
@@ -92,12 +93,13 @@ int main(int argc, char **argv)
     }
 
     FilePassageLog log(args[1], index);
+    FileEventLog events(args[1], index);
     PassageTracker tracker(s);
     std::vector<double> ms;
     printf("%s\n", PassageSettingsJson(s).c_str());
     printf("window points pieces l_min ratio axis state ms\n");
     auto report = [&](const PassageEvent &e) {
-        log.AppendEvent(e);
+        events.Append({e.start ? WarningKind::BlindPassage : WarningKind::BlindPassageEnd, PassageEventText(e), e}, e.t);
         printf("%s t=%.1f decided=%.1f since=%.1f axis=(%.3f %.3f %.3f) %s=%.6g%s%s\n", e.start ? "START" : "END", e.t,
                e.decided_t, e.since, e.axis[0], e.axis[1], e.axis[2], e.reading.c_str(), e.value,
                e.start ? "" : (" duration=" + std::to_string(e.duration)).c_str(),

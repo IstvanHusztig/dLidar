@@ -9,8 +9,8 @@
 
 namespace dlidar
 {
-    // The recordings for a remote client (openspec phone-scans): list,
-    // rename and delete on a ScanStore, with the rules: names that stay in
+    // The recordings for a remote client (openspec phone-scans,
+    // scans-summary): list, rename, delete and summarize on a ScanStore, with the rules: names that stay in
     // the output directory, and the scan being recorded or saved is not
     // touched (busy). Thread-safe as far as the store is.
     class Scans
@@ -117,6 +117,16 @@ namespace dlidar
             if (Active() == name)
                 return error = name + " is being recorded", Outcome::Busy;
             return Map(store_.Delete(name, error));
+        }
+
+        // What a scan keeps about its recording (openspec scans-summary).
+        Outcome Summary(const std::string &name, ScanSummary &summary, std::string &error)
+        {
+            if (!ValidName(name))
+                return error = "\"name\" is not a folder name", Outcome::BadName;
+            if (Active() == name)
+                return error = name + " is being recorded", Outcome::Busy;
+            return Map(store_.Summary(name, summary, error));
         }
 
     private:

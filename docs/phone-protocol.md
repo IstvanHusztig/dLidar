@@ -48,7 +48,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 → {"v":1,"id":6,"cmd":"hello"}
 ← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":4,"protocol":1}}
 ← {"id":null,"ok":false,"error":{"code":"bad_request","message":"not valid JSON"}}
-← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ## Events and gaps
@@ -65,9 +65,9 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 | `bad_request` | not JSON, not an object, `v`/`id`/`cmd` missing or of the wrong type or range, `args` not an object, an argument the command does not define (the message names it) | the request's id, or `null` if none could be read |
 | `unknown_command` | `cmd` is not a command of this server | the request's id |
 | `unsupported_version` | `v` is not 1; the error carries `"supported":[1]` | the request's id |
-| `busy` | not now: `recording.start` while the last recording is still being saved (`finalizing`), try again once the state is `idle`; `wifi.connect` while another Wi-Fi join is running, try again after its result; `scans.rename` / `scans.delete` of the scan being recorded or saved | the request's id |
+| `busy` | not now: `recording.start` while the last recording is still being saved (`finalizing`), try again once the state is `idle`; `wifi.connect` while another Wi-Fi join is running, try again after its result; `scans.rename` / `scans.delete` / `scans.summary` of the scan being recorded or saved | the request's id |
 | `unavailable` | `log.get`: the scanner's log cannot be read; `scans.rename` / `scans.delete`: the file system refused (the message says why) | the request's id |
-| `not_found` | `scans.rename` / `scans.delete`: no scan folder with that name | the request's id |
+| `not_found` | `scans.rename` / `scans.delete` / `scans.summary`: no scan folder with that name | the request's id |
 | `exists` | `scans.rename`: the new name is taken | the request's id |
 | `too_large` | a line over 4096 bytes | `null` |
 | `too_many_clients` | another client is already connected; the connection is then closed | `null` |
@@ -90,7 +90,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 
 ```
 → {"v":1,"id":1,"cmd":"hello"}
-← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ### `status.get`
@@ -324,6 +324,24 @@ Deletes a scan folder with everything in it, permanently: argument `name`, requi
 ← {"id":24,"ok":false,"error":{"code":"busy","message":"dLidar-scan-0004 is being recorded or saved; try again when it is idle"}}
 → {"v":1,"id":25,"cmd":"scans.delete","args":{"name":"dLidar-scan-0002"}}
 ← {"id":25,"ok":true,"result":{}}
+```
+
+### `scans.summary`
+
+What a scan keeps about its recording (openspec `scans-summary`): argument `name`, required, as `scans.list` gives it. The scanner reads the scan's `summaryNNNN.json`, written when the recording was saved (or by the start-up recovery of an interrupted one). A scan from an older build has no summary file and is answered from its `timingNNNN.json` and `eventsNNNN.tsv`. Read on the spot; dLidar prints nothing.
+
+| Field | |
+|---|---|
+| `summary` | the recording's summary: the fields of `status.get`'s `summary` (`imu_mode`, `decision`, `imu_in`, `imu_out`, `lost_samples`), or `null` when the scan has none (no timing file: a recording that failed before it was saved). `imu_mode` may also be `undecided`. |
+| `events` | the warnings and errors raised during the recording, in the order raised. Each is `{t, level, kind, text}`. `t` is the recording time in s (the newest point's time when it was raised), `null` before the first point. `kind` and `text` are those of the live `warning` event. A blind passage is one entry, `kind` `blind_passage`, at its start, with a `passage` object: the start's fields (`t`, `decided_t`, `since`, `axis`, `reading`, `value`, `l_min`, `ratio`), `duration` from its end, or `null` when the recording has no end for it (power loss), and `note` when the end has one. |
+| `events_recorded` | `true` when the scan kept every warning (recording format 6 and later). `false` for older scans: format 5 scans give only their blind passages, older ones none. |
+| `truncated` | only when the events do not all fit into the 16 KiB answer: how many were left out at the end. |
+
+Levels: `error` for `storage_failed`, `sensor_failed`, `sensor_silent`, `recording_failed` and `blind_passage_failed`; `warning` for `lens_dirty`, `storage_slow`, `storage_low_space` and `blind_passage`. Errors: `not_found`, `bad_request` (a name that would leave the output directory), `busy` (the scan is being recorded or saved).
+
+```
+→ {"v":1,"id":26,"cmd":"scans.summary","args":{"name":"dLidar-scan-0002"}}
+← {"id":26,"ok":true,"result":{"summary":{"imu_mode":"sensor","decision":"sensor stamps accepted","imu_in":6934,"imu_out":6934,"lost_samples":0},"events":[{"t":12.0,"level":"warning","kind":"lens_dirty","text":"WARNING: lens dirty percentage = 7.5 % (threshold 5 %) - clean the sensor housing, points may be degraded."},{"t":30.0,"level":"warning","kind":"blind_passage","text":"WARNING: blind passage along (0.98, 0.10, 0.05) since 30.0 s","passage":{"t":30.0,"decided_t":33.0,"since":30.0,"axis":[0.98,0.1,0.05],"reading":"l_min","value":3.25,"l_min":3.25,"ratio":0.004,"duration":11.0,"note":"recording_end"}}],"events_recorded":true}}
 ```
 
 ## Events

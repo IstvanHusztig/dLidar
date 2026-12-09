@@ -130,24 +130,6 @@ namespace dlidar::phone
         }
     }
 
-    const char *WarningKindName(WarningKind kind)
-    {
-        switch (kind)
-        {
-        case WarningKind::LensDirty: return "lens_dirty";
-        case WarningKind::StorageFailed: return "storage_failed";
-        case WarningKind::StorageSlow: return "storage_slow";
-        case WarningKind::StorageLowSpace: return "storage_low_space";
-        case WarningKind::SensorFailed: return "sensor_failed";
-        case WarningKind::SensorSilent: return "sensor_silent";
-        case WarningKind::RecordingFailed: return "recording_failed";
-        case WarningKind::BlindPassage: return "blind_passage";
-        case WarningKind::BlindPassageEnd: return "blind_passage_end";
-        case WarningKind::BlindPassageFailed: return "blind_passage_failed";
-        }
-        return "unknown";
-    }
-
     bool DecodeRequest(std::string_view line, const ArgNames &arg_names, Request &request, DecodeError &error)
     {
         error = DecodeError();
@@ -640,6 +622,55 @@ namespace dlidar::phone
             r["more"] = page.scans[n - 1].cursor;
         else
             r["more"] = page.more ? Json(*page.more) : Json(nullptr);
+        return Line(Response(id, std::move(r)));
+    }
+
+    std::string EncodeScanSummary(int64_t id, const ScanSummary &s)
+    {
+        auto dump = [](const Json &j) { return j.dump(-1, ' ', false, Json::error_handler_t::replace); };
+        Json r;
+        if (s.summary)
+        {
+            Json j;
+            j["imu_mode"] = s.summary->imu_mode;
+            j["decision"] = Clip(s.summary->decision, kMaxText);
+            j["imu_in"] = s.summary->imu_in;
+            j["imu_out"] = s.summary->imu_out;
+            j["lost_samples"] = s.summary->lost_samples;
+            r["summary"] = std::move(j);
+        }
+        else
+            r["summary"] = nullptr;
+        r["events"] = Json::array();
+        r["events_recorded"] = s.events_recorded;
+        // Room for `,"truncated":N` is always kept, so the cut never has to back off.
+        const size_t base = Line(Response(id, r)).size() + dump(Json("truncated")).size() + 2 +
+                            std::to_string(s.events.size()).size();
+        size_t used = 0, n = 0;
+        for (const ScanEvent &e : s.events)
+        {
+            Json j;
+            j["t"] = e.t ? Json(*e.t) : Json(nullptr);
+            j["level"] = LevelName(Level(e.kind));
+            j["kind"] = WarningKindName(e.kind);
+            j["text"] = Clip(e.text, kMaxWarningText);
+            if (e.passage)
+            {
+                Json p = PassageFields(*e.passage);
+                p["duration"] = e.duration ? Json(*e.duration) : Json(nullptr);
+                if (!e.note.empty())
+                    p["note"] = e.note;
+                j["passage"] = std::move(p);
+            }
+            const size_t size = dump(j).size() + (n ? 1 : 0);
+            if (base + used + size > kMaxMessageBytes)
+                break;
+            used += size;
+            r["events"].push_back(std::move(j));
+            n++;
+        }
+        if (n < s.events.size())
+            r["truncated"] = s.events.size() - n;
         return Line(Response(id, std::move(r)));
     }
 

@@ -14,14 +14,13 @@ namespace dlidar
         double ms = 0;          // time the computation took
     };
 
-    // Where the detector's rows go (openspec blind-passage-warning): written by
-    // the detector's own thread, independent of the chunk writer. Each row is
-    // written whole when it is made.
+    // Where the detector's windows go (passageNNNN.tsv, openspec
+    // blind-passage-warning): written by the detector's own thread,
+    // independent of the chunk writer. Each row is written whole when it is made.
     class PassageLog
     {
     public:
         virtual ~PassageLog() = default;
         virtual void AppendWindow(const PassageWindowRow &row) = 0;
-        virtual void AppendEvent(const PassageEvent &event) = 0;
     };
 }

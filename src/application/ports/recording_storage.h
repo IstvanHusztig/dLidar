@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/ports/event_log.h"
 #include "application/ports/passage_log.h"
 #include "domain/recording/sensor_chunk.h"
 
@@ -35,9 +36,19 @@ namespace dlidar
         }
 
         // After a successful Open, on the recording's thread: the blind-passage
-        // log of this recording (eventsNNNN.tsv, passageNNNN.tsv), used by the
-        // detector's thread until it is destroyed. None: not kept.
+        // windows of this recording (passageNNNN.tsv), used by the detector's
+        // thread until it is destroyed. None: not kept.
         virtual std::unique_ptr<PassageLog> OpenPassageLog() { return nullptr; }
+
+        // After a successful Open, on the recording's thread: the warnings of
+        // this recording (eventsNNNN.tsv), used by every thread of the
+        // recording until it is destroyed (after the final warning). None: not kept.
+        virtual std::unique_ptr<EventLog> OpenEventLog() { return nullptr; }
+
+        // After the recording's last warning (its event log is closed), on the
+        // recording's thread: the scan's summary file (openspec scans-summary).
+        // Only after a successful Open; also when the recording failed.
+        virtual void WriteSummary() {}
 
         // Finishes recordings left unfinished by a crash, kill or power loss.
         // With move_aside each goes into its own subfolder, out of the way of

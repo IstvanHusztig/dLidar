@@ -261,8 +261,91 @@ void TestWarningKinds()
     const char *names[] = {"lens_dirty",       "storage_failed", "storage_slow",      "storage_low_space",
                            "sensor_failed",    "sensor_silent",  "recording_failed",  "blind_passage",
                            "blind_passage_end", "blind_passage_failed"};
+    // The levels of openspec scans-summary.
+    const char *levels[] = {"warning", "error", "warning", "warning", "error",
+                            "error",   "error", "warning", "warning", "error"};
     for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
+    {
         CHECK(std::string(WarningKindName(kinds[i])) == names[i], "%s", names[i]);
+        CHECK(std::string(LevelName(Level(kinds[i]))) == levels[i], "%s is %s", names[i], levels[i]);
+        CHECK(WarningKindFromName(names[i]) == kinds[i], "%s parses", names[i]);
+    }
+    CHECK(!WarningKindFromName("start"), "unknown name");
+}
+
+// The scans.summary example of docs/phone-protocol.md.
+ScanSummary ExampleScanSummary()
+{
+    ScanSummary s;
+    s.summary = ScanRecordingSummary{"sensor", "sensor stamps accepted", 6934, 6934, 0};
+    ScanEvent lens;
+    lens.t = 12.0;
+    lens.kind = WarningKind::LensDirty;
+    lens.text = "WARNING: lens dirty percentage = 7.5 % (threshold 5 %) - clean the sensor housing, points may be degraded.";
+    ScanEvent passage;
+    passage.t = 30.0;
+    passage.kind = WarningKind::BlindPassage;
+    passage.text = "WARNING: blind passage along (0.98, 0.10, 0.05) since 30.0 s";
+    PassageEvent e;
+    e.t = 30.0;
+    e.decided_t = 33.0;
+    e.since = 30.0;
+    e.axis = {0.98, 0.1, 0.05};
+    e.reading = "l_min";
+    e.value = 3.25;
+    e.l_min = 3.25;
+    e.ratio = 0.004;
+    passage.passage = e;
+    passage.duration = 11.0;
+    passage.note = "recording_end";
+    s.events = {lens, passage};
+    s.events_recorded = true;
+    return s;
+}
+
+void TestScanSummary()
+{
+    printf("scans.summary: the answer, null summary, no end, the 16 KiB cut\n");
+    CHECK(EncodeScanSummary(26, ExampleScanSummary()) ==
+              "{\"id\":26,\"ok\":true,\"result\":{\"summary\":{\"imu_mode\":\"sensor\",\"decision\":\"sensor stamps accepted\","
+              "\"imu_in\":6934,\"imu_out\":6934,\"lost_samples\":0},\"events\":[{\"t\":12.0,\"level\":\"warning\","
+              "\"kind\":\"lens_dirty\",\"text\":\"WARNING: lens dirty percentage = 7.5 % (threshold 5 %) - clean the sensor "
+              "housing, points may be degraded.\"},{\"t\":30.0,\"level\":\"warning\",\"kind\":\"blind_passage\",\"text\":"
+              "\"WARNING: blind passage along (0.98, 0.10, 0.05) since 30.0 s\",\"passage\":{\"t\":30.0,\"decided_t\":33.0,"
+              "\"since\":30.0,\"axis\":[0.98,0.1,0.05],\"reading\":\"l_min\",\"value\":3.25,\"l_min\":3.25,\"ratio\":0.004,"
+              "\"duration\":11.0,\"note\":\"recording_end\"}}],\"events_recorded\":true}}\n",
+          "example:\n%s", EncodeScanSummary(26, ExampleScanSummary()).c_str());
+
+    ScanSummary old;
+    ScanEvent open;
+    open.kind = WarningKind::BlindPassage;
+    open.text = "x";
+    open.passage = PassageEvent();
+    old.events = {open};
+    Json j = Json::parse(EncodeScanSummary(3, old));
+    CHECK(j["result"]["summary"].is_null() && j["result"]["events_recorded"] == false && j["result"]["events"][0]["t"].is_null() &&
+              j["result"]["events"][0]["passage"]["duration"].is_null() && !j["result"]["events"][0]["passage"].contains("note") &&
+              !j["result"].contains("truncated"),
+          "null summary, t null, duration null: %s", j.dump().c_str());
+
+    // 500 long events: as many as fit, in order, the rest counted.
+    ScanSummary many;
+    many.events_recorded = true;
+    for (int i = 0; i < 500; i++)
+    {
+        ScanEvent e;
+        e.t = i;
+        e.kind = i % 2 ? WarningKind::StorageFailed : WarningKind::LensDirty;
+        e.text = std::string(600, '"'); // clipped to 512 bytes, then escaped
+        many.events.push_back(e);
+    }
+    std::string line = EncodeScanSummary(4, many);
+    j = Json::parse(line);
+    size_t listed = j["result"]["events"].size();
+    CHECK(line.size() <= kMaxMessageBytes && listed > 5 && listed < 500 &&
+              j["result"]["truncated"].get<size_t>() + listed == 500 && j["result"]["events"][listed - 1]["t"] == (double)(listed - 1) &&
+              j["result"]["events"][1]["level"] == "error",
+          "%zu bytes, %zu listed, truncated %s", line.size(), listed, j["result"]["truncated"].dump().c_str());
 }
 
 void TestTextAndLimits()
@@ -339,6 +422,7 @@ void TestDocumentExamples()
                : cmd == "scans.list"      ? &list
                : cmd == "scans.rename"    ? &rename
                : cmd == "scans.delete"    ? &del
+               : cmd == "scans.summary"   ? &del
                : cmd == "log.get"     ? &log
                                       : Args(cmd);
     };
@@ -356,7 +440,7 @@ void TestDocumentExamples()
     CHECK(replies.count(EncodeHello(1,
                                     {"hello", "status.get", "info.get", "recording.start", "recording.stop",
                                      "system.shutdown", "wifi.connect", "wifi.status", "log.get", "scans.list",
-                                     "scans.rename", "scans.delete"},
+                                     "scans.rename", "scans.delete", "scans.summary"},
                                     {"state", "warning", "progress", "summary"})),
           "hello example");
     CHECK(replies.count(EncodeCommandResult(5, true, DeviceState::Idle)), "recording.start example");
@@ -365,6 +449,7 @@ void TestDocumentExamples()
     ScanPage page;
     page.scans.push_back({"dLidar-scan-0002", 1796640375, 43239561, "1796640375/dLidar-scan-0002"});
     CHECK(replies.count(EncodeScanPage(21, page, std::string("dLidar-scan-0004"))), "scans.list last page example");
+    CHECK(replies.count(EncodeScanSummary(26, ExampleScanSummary())), "scans.summary example");
     CHECK(replies.count(EncodeCommandResult(6, false, DeviceState::Recording)), "start ignored example");
     CHECK(replies.count(EncodeCommandResult(7, true, DeviceState::Recording)), "recording.stop example");
     CHECK(replies.count(EncodeCommandResult(8, false, DeviceState::Idle)), "stop ignored example");
@@ -586,6 +671,7 @@ int main()
     TestResponses();
     TestEvents();
     TestWarningKinds();
+    TestScanSummary();
     TestTextAndLimits();
     TestDocumentExamples();
     return FinishTests("protocol_codec");

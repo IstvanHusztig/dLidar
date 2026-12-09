@@ -3,6 +3,7 @@
 #include "application/capture/chunk_assembler.h"
 #include "application/capture/lens_monitor.h"
 #include "application/capture/passage_monitor.h"
+#include "application/capture/recorded_events.h"
 #include "application/ports/device_events.h"
 #include "application/ports/lidar_sensor.h"
 #include "application/ports/recording_storage.h"
@@ -67,6 +68,7 @@ namespace dlidar
             status_.chunks = 0;
             status_.points = 0;
             status_.rec_t.reset();
+            events_.ResetTime();
             status_.passage_monitor = PassageMonitorOn(config_.passage);
             Publish(DeviceState::Preparing);
 
@@ -102,6 +104,7 @@ namespace dlidar
                     else
                     {
                         status_.location = storage_.Location();
+                        OpenEventLog();
                         StartPassage();
                         writer = std::thread([this] { WriterLoop(); });
                         recorded = true;
@@ -158,6 +161,11 @@ namespace dlidar
                 StopSensorQuietly();
                 events_.OnWarning({WarningKind::RecordingFailed, "ERROR: the recording stopped on an internal error: " + failure});
             }
+            // Every warning of the recording is in its events file; the final state is not a warning.
+            events_.Detach();
+            event_log_.reset();
+            if (recorded)
+                WriteSummary();
             bool ok = sensor_ok && !failed && !storage_failed && !sensor_silent_ && (!recorded || writer_ok_);
             status_.last_ok = ok;
             Publish(ok ? DeviceState::Idle : DeviceState::Error);
@@ -169,10 +177,11 @@ namespace dlidar
     private:
         LidarSensor &sensor_;
         RecordingStorage &storage_;
-        DeviceEvents &events_;
+        RecordedEvents events_; // the device's channels, and the events file while it is open
         SessionConfig config_;
         DeviceStatus status_;
         std::unique_ptr<ChunkAssembler> assembler_;
+        std::unique_ptr<EventLog> event_log_;     // outlives every thread that raises warnings
         std::unique_ptr<PassageLog> passage_log_; // before passage_: outlives it
         std::unique_ptr<PassageMonitor> passage_;
 
@@ -240,6 +249,34 @@ namespace dlidar
             }
         }
 
+        // The scan's summary file, from its files as they are now; a failure
+        // costs only the summary file.
+        void WriteSummary()
+        {
+            try
+            {
+                storage_.WriteSummary();
+            }
+            catch (...)
+            {
+            }
+        }
+
+        // The recording's events file (openspec scans-summary). Without it the
+        // warnings still reach the channels.
+        void OpenEventLog()
+        {
+            try
+            {
+                event_log_ = storage_.OpenEventLog();
+            }
+            catch (...)
+            {
+                event_log_.reset();
+            }
+            events_.Attach(event_log_.get());
+        }
+
         // The detector's files and thread. A failure here ends only the detector.
         void StartPassage()
         {
@@ -253,11 +290,20 @@ namespace dlidar
             }
             catch (const std::exception &e)
             {
-                passage_.reset();
-                passage_log_.reset();
-                status_.passage_monitor = false;
-                events_.OnWarning({WarningKind::BlindPassageFailed, std::string("ERROR: blind passage detector stopped: ") + e.what()});
+                PassageSetupFailed(e.what());
             }
+            catch (...)
+            {
+                PassageSetupFailed("unknown exception");
+            }
+        }
+
+        void PassageSetupFailed(const char *what)
+        {
+            passage_.reset();
+            passage_log_.reset();
+            status_.passage_monitor = false;
+            events_.OnWarning({WarningKind::BlindPassageFailed, std::string("ERROR: blind passage detector stopped: ") + what});
         }
 
         // The detector sees the chunk's points as they are written; the newest
@@ -265,7 +311,10 @@ namespace dlidar
         void FeedPassage(const SensorChunk &chunk)
         {
             if (!chunk.points.empty())
+            {
                 status_.rec_t = chunk.points.back().time;
+                events_.SetTime(*status_.rec_t);
+            }
             if (passage_)
             {
                 passage_->Feed(chunk.points);

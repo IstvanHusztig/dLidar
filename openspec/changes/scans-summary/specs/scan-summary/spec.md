@@ -41,14 +41,33 @@ The events file and `scans.summary` SHALL use this level.
 - **THEN** its `sensor_silent` row and its `scans.summary` entry have level `error`
 
 ### Requirement: Recording format 6 only adds data
-Recording format 6 SHALL append the columns `level` and `text` to the `eventsNNNN.tsv` header and add the new rows. Every other recording file SHALL be byte-identical to format 5 for the same packets, except the version number in `timingNNNN.json` and the LAZ `generating_software`. A leftover points temp file of format 5 or older SHALL still be finished on start.
+Recording format 6 SHALL append the columns `level` and `text` to the `eventsNNNN.tsv` header and add the new rows. The new `summaryNNNN.json` is added. Every other recording file SHALL be byte-identical to format 5 for the same packets, except the version number in `timingNNNN.json` and the LAZ `generating_software`. A leftover points temp file of format 5 or older SHALL still be finished on start.
 
 #### Scenario: Golden replay
 - **WHEN** a packet log is replayed through format 5 and format 6
 - **THEN** the LAZ points, the IMU CSV, the packet log, the packetstate file and `passageNNNN.tsv` are identical, and `tools/verify_recording_format.py` passes
 
+### Requirement: Summary file per scan
+Each recording SHALL get `summaryNNNN.json` in its folder once it is saved, after its last warning. It holds:
+- `recording_format_version`;
+- `summary`: the `status.get` summary fields, or null;
+- `events_recorded`;
+- `events`: every warning and error in the order raised, each `{t, level, kind, text, passage?}`, a blind passage as one entry with its end's `duration` and `note`.
+
+The file SHALL be derived from the recording's timing and events files, so it never disagrees with them. It SHALL be written whole or not at all: it is written under a temporary name and renamed.
+
+A recording interrupted before it was saved (kill, crash, power loss) SHALL get the file when startup recovery finishes it. A recording that ends in Error SHALL still get the file, from whatever its timing and events files hold.
+
+#### Scenario: Saved recording
+- **WHEN** a recording with a dirty lens warning at 12.0 s is saved
+- **THEN** its folder holds `summaryNNNN.json` with the summary and that warning, and `scans.summary` gives the same events
+
+#### Scenario: Power loss
+- **WHEN** the power fails during a recording that had a `storage_slow` warning, and the scanner starts again
+- **THEN** recovery finishes the recording and writes `summaryNNNN.json` with that warning
+
 ### Requirement: Read a scan's summary
-`scans.summary {"name"}` SHALL answer for the scan folder `name`:
+`scans.summary {"name"}` SHALL answer for the scan folder `name` from its summary file. A scan without one SHALL be answered from its timing and events files:
 
 - `summary`: the object `status.get` gives as `summary` (`imu_mode`, `decision`, `imu_in`, `imu_out`, `lost_samples`), read from the scan's `timingNNNN.json`, or null when the folder has no readable timing file.
 - `events`: the warnings and errors in the order raised. Each entry is `{t, level, kind, text}`, with `t` null when it was raised before the first point.

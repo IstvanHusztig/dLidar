@@ -16,8 +16,9 @@ namespace dlidar
     // descriptions); 4: the Mid-360S confidence diagnostics
     // (point_confidence_filter in timingNNNN.json, the appended packetstate
     // columns); 5: blind passages (eventsNNNN.tsv, passageNNNN.tsv, the
-    // blind_passage settings in timingNNNN.json).
-    const int kRecordingFormatVersion = 5;
+    // blind_passage settings in timingNNNN.json); 6: every warning of the
+    // recording in eventsNNNN.tsv (the appended level and text columns).
+    const int kRecordingFormatVersion = 6;
 
     // Sensor and software versions of a recording, added to timingNNNN.json.
     struct RecordingInfo

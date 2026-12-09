@@ -20,6 +20,9 @@ namespace dlidar
         bool List(const ScanQuery &query, ScanPage &page, std::string &error) override;
         ScanResult Rename(const std::string &name, const std::string &new_name, std::string &error) override;
         ScanResult Delete(const std::string &name, std::string &error) override;
+        // The highest-numbered timingNNNN.json and eventsNNNN.tsv in the
+        // folder; the timing file read for its five summary keys only.
+        ScanResult Summary(const std::string &name, ScanSummary &summary, std::string &error) override;
         std::optional<std::string> FolderName(const std::string &location) const override;
 
     private:

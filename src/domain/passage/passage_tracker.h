@@ -2,6 +2,7 @@
 
 #include "domain/passage/blind_passage.h"
 
+#include <cstdio>
 #include <optional>
 #include <string>
 
@@ -104,4 +105,17 @@ namespace dlidar
         double start_t_ = 0;
         PassageReading last_read_;
     };
+
+    // The readable text of a start or end, as the warnings carry it.
+    inline std::string PassageEventText(const PassageEvent &e)
+    {
+        char text[160];
+        if (e.start)
+            snprintf(text, sizeof text, "WARNING: blind passage along (%.2f, %.2f, %.2f) since %.1f s", e.axis[0], e.axis[1],
+                     e.axis[2], e.t);
+        else
+            snprintf(text, sizeof text, "blind passage ended after %.1f s%s", e.duration,
+                     e.note.empty() ? "" : (" (" + e.note + ")").c_str());
+        return text;
+    }
 }

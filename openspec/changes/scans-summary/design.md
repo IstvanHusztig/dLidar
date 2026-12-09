@@ -100,7 +100,24 @@ Like format 5, a row is formatted into one buffer and written with one `write()`
 - **Alternative: nlohmann/json in the storage adapter.** It is the phone adapter's private dependency (CLAUDE.md), and five keys of a file we write ourselves do not need it.
 - **Alternative: a summary file per recording.** That is a new file, and old scans would not have it; the timing file already holds the values.
 
-### 7. Answer cut
+### 7. The summary file (`summaryNNNN.json`)
+The user asked for one summary file per scan. The events file's rows stay: they are written as each warning happens, so a kill loses none. The summary file is derived from them.
+
+- **When it is written:** at the end of `RecordSession::Run`, after the event log is closed (after the final warning), through a new port call `RecordingStorage::WriteSummary()`. Its default does nothing.
+  - `FileRecordingStorage` builds a `ScanSummary` from the recording's `timingNNNN.json` and `eventsNNNN.tsv`, with the same readers as `scans.summary`, and writes it.
+  - Recovery does the same after it finishes a leftover. A recording that ends in Error gets the file from whatever exists (summary null without a timing file).
+- **Format:**
+  - `{"recording_format_version": 6, "summary": {…}|null, "events_recorded": bool, "events": [{t, level, kind, text, passage?}]}`, one event per line;
+  - the `scans.summary` field names;
+  - numbers with the shortest text that reads back exactly (`%.15g`, else `%.17g`).
+
+  It is written to `summaryNNNN.json.tmp`, then fsynced and renamed, so a reader sees it whole or not at all.
+- **Reading:** `scans.summary` reads the summary file of the newest recording in the folder, or otherwise timing and events as above. Both give the same `ScanSummary`.
+- **JSON code:** `summary_file.cpp` has a small writer and a small recursive-descent reader. They handle objects, arrays, strings with escapes including `\uXXXX` and surrogates, numbers, true, false and null, and are bounded in depth and size. nlohmann/json stays the phone adapter's only (`docs/architecture.md`: `protocol_codec.cpp` is its only user).
+  - **Alternative: nlohmann/json in the storage adapter.** It would break that single-owner rule, which only the user may change.
+  - **Alternative: summary file only, without the rows.** The user chose both. Without the rows, a kill before saving would lose the warnings.
+
+### 8. Answer cut
 `EncodeScanSummary(id, summary)`:
 1. It encodes the summary.
 2. It adds events in order while the message stays within `kMaxMessageBytes`. Each event's size is measured with the same encoder.

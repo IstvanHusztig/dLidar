@@ -17,8 +17,12 @@ Today the scanner keeps neither per scan:
   - The version (`kRecordingFormatVersion`, `timingNNNN.json`, LAZ `generating_software`) moves to 6, and the points temp magic becomes `dLptsv6`. Recovery still finishes `dLptsv5` (and older) leftovers.
   - The LAZ points, the IMU CSV and every other file stay byte-identical.
   - dMapper is not affected: it reads only `.csv`/`.las`/`.laz`, and the file stays `.tsv`.
+- **A summary file per scan, `summaryNNNN.json`** (format 6, user's request), written when the recording is saved, after its last warning. It holds the summary (the `status.get` summary fields) and every warning and error with its time, blind passages as one entry each, in the shape of the `scans.summary` answer.
+  - Startup recovery writes it for a recording that was interrupted.
+  - It is derived from `timingNNNN.json` and `eventsNNNN.tsv`. The crash-safe rows stay, so a kill or power loss before saving loses no warning.
 - **New phone command `scans.summary {"name"}`** (protocol stays 1, listed in `hello`, behind the BLE bond like every command). It answers:
-  - `summary`: built from the scan's `timingNNNN.json`, with the same fields as `status.get`'s `summary` (`imu_mode`, `decision`, `imu_in`, `imu_out`, `lost_samples`), or null without a timing file.
+  - It reads the scan's `summaryNNNN.json`. A scan without one (older builds) is answered from `timingNNNN.json` and `eventsNNNN.tsv`.
+  - `summary`: from the scan's `timingNNNN.json`, with the same fields as `status.get`'s `summary` (`imu_mode`, `decision`, `imu_in`, `imu_out`, `lost_samples`), or null without a timing file.
   - `events`: the warnings and errors in the order raised. Each entry has `t`, `level` (`warning`|`error`), `kind`, `text`, and for a blind passage a `passage` object. There is one entry per blind passage, built from its start and end rows, with `since`, `duration` and `note`.
   - `events_recorded`: true for format 6 scans. Older scans give their blind passages (format 5) or no events.
   - `truncated`: the number of events left out to keep the answer within 16 KiB. It is absent when none are left out.
@@ -45,9 +49,10 @@ Today the scanner keeps neither per scan:
   - `ScanStore::Summary` and `Scans::Summary`.
 - **Storage adapter:**
   - `FileEventLog` (the events file) and `FilePassageLog` (only the windows).
-  - `FileScanStore::Summary`, which reads `timing*.json` (only the five top-level keys it needs, with no JSON library) and `events*.tsv`.
+  - `summary_file.{h,cpp}`: writes and reads `summaryNNNN.json` with its own small JSON code (nlohmann/json stays the phone adapter's only). It is written at the end of each recording (`RecordingStorage::WriteSummary`) and by recovery.
+  - `FileScanStore::Summary`, which reads the summary file, or otherwise `timing*.json` (only the five top-level keys it needs, with no JSON library) and `events*.tsv`.
   - Format 6: the version and the temp magic `dLptsv6`.
 - **Phone adapter:** the command `scans.summary` and `EncodeScanSummary` (the 16 KiB cut).
 - **Docs:** `docs/phone-protocol.md` (the command, frozen for the app agent), `docs/recording-format.md` (format 6), `docs/architecture.md`, `docs/manual.html`, `CLAUDE.md`.
-- **Golden replay:** against the blind-passage branch (1b045e9), the only differences allowed are the version digits (LAZ byte 83, `timingNNNN.json`) and the `eventsNNNN.tsv` header line with the two new columns. `tools/verify_recording_format.py` must pass.
+- **Golden replay:** against the blind-passage branch (1b045e9), the only differences allowed are the version digits (LAZ byte 83, `timingNNNN.json`) and the `eventsNNNN.tsv` header line with the two new columns, plus the new `summaryNNNN.json`. `tools/verify_recording_format.py` must pass.
 - **dMapper:** no effect.

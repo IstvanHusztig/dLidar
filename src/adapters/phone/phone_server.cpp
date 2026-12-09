@@ -58,6 +58,7 @@ namespace dlidar::phone
             AddCommand("scans.rename", {"name", "new_name"},
                        [this](Connection &c, const Request &r) { return ScansRename(c, r); });
             AddCommand("scans.delete", {"name"}, [this](Connection &c, const Request &r) { return ScansDelete(c, r); });
+            AddCommand("scans.summary", {"name"}, [this](Connection &c, const Request &r) { return ScansSummary(c, r); });
         }
     }
 
@@ -124,6 +125,20 @@ namespace dlidar::phone
             return ScanError(c, r, "delete", v[0], o, message);
         std::cout << c.Kind() << ": delete " << Printable(v[0]) << std::endl;
         return EncodeEmptyResult(r.id);
+    }
+
+    // scans.summary (openspec scans-summary): read inline; not printed.
+    std::string PhoneServer::ScansSummary(Connection &c, const Request &r)
+    {
+        std::vector<std::string> v;
+        std::string message;
+        if (!DecodeStringArgs(r, {"name"}, v, message))
+            return EncodeError(r.id, kBadRequest, message);
+        ScanSummary summary;
+        Scans::Outcome o = scans_->Summary(v[0], summary, message);
+        if (o != Scans::Outcome::Ok)
+            return ScanError(c, r, "summary", v[0], o, message);
+        return EncodeScanSummary(r.id, summary);
     }
 
     std::string PhoneServer::ScanError(Connection &c, const Request &r, const char *what, const std::string &name,

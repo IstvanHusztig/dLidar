@@ -1,6 +1,8 @@
 #pragma once
 
+#include "adapters/storage/file_event_log.h"
 #include "adapters/storage/passage_log_file.h"
+#include "adapters/storage/summary_file.h"
 #include "adapters/storage/recording_writer.h"
 #include "adapters/storage/recovery.h"
 #include "application/ports/recording_storage.h"
@@ -55,6 +57,61 @@ namespace dlidar
 
         bool Open() override
         {
+            summary_dir_.clear();
+            if (!OpenFiles())
+                return false;
+            summary_dir_ = writer_->Directory();
+            summary_index_ = writer_->SessionIndex();
+            return true;
+        }
+        void Append(const SensorChunk &chunk) override { writer_->AppendChunk(chunk); }
+        std::unique_ptr<PassageLog> OpenPassageLog() override
+        {
+            if (!writer_)
+                return nullptr;
+            return std::make_unique<FilePassageLog>(writer_->Directory(), writer_->SessionIndex());
+        }
+        std::unique_ptr<EventLog> OpenEventLog() override
+        {
+            if (!writer_)
+                return nullptr;
+            return std::make_unique<FileEventLog>(writer_->Directory(), writer_->SessionIndex());
+        }
+        bool HasRoom(std::string &why) override
+        {
+            uint64_t need = writer_->PointsTempBytes() / 2 + kMarginBytes, free = free_bytes(dir_);
+            if (free >= need)
+                return true;
+            why = "the disk is nearly full (" + std::to_string(free / (1024 * 1024)) + " MB free, " +
+                  std::to_string(need / (1024 * 1024)) + " MB needed to save the recording)";
+            return false;
+        }
+        void WriteSummary() override
+        {
+            if (!summary_dir_.empty())
+                WriteRecordingSummary(summary_dir_, summary_index_);
+        }
+        bool Close() override
+        {
+            bool ok = writer_->CloseAndPackageLAZ();
+            writer_.reset();
+            return ok;
+        }
+        // Older builds' leftovers directly in `dir` first (moved aside or in
+        // place), then those inside scan folders (always in place).
+        bool RecoverLeftovers(bool move_aside) override
+        {
+            bool flat = RecoverInterruptedRecording(dir_, move_aside, profiles_);
+            return RecoverScanFolders(dir_, profiles_) && flat;
+        }
+        // The output directory until the first recording, then the folder of
+        // the current or last one.
+        std::string Location() const override { return location_; }
+
+    private:
+        // Open's work: the free-space check, the scan folder, the writer.
+        bool OpenFiles()
+        {
             uint64_t free = free_bytes(dir_);
             if (free < kMarginBytes)
             {
@@ -84,45 +141,13 @@ namespace dlidar
                 }
             }
         }
-        void Append(const SensorChunk &chunk) override { writer_->AppendChunk(chunk); }
-        std::unique_ptr<PassageLog> OpenPassageLog() override
-        {
-            if (!writer_)
-                return nullptr;
-            return std::make_unique<FilePassageLog>(writer_->Directory(), writer_->SessionIndex());
-        }
-        bool HasRoom(std::string &why) override
-        {
-            uint64_t need = writer_->PointsTempBytes() / 2 + kMarginBytes, free = free_bytes(dir_);
-            if (free >= need)
-                return true;
-            why = "the disk is nearly full (" + std::to_string(free / (1024 * 1024)) + " MB free, " +
-                  std::to_string(need / (1024 * 1024)) + " MB needed to save the recording)";
-            return false;
-        }
-        bool Close() override
-        {
-            bool ok = writer_->CloseAndPackageLAZ();
-            writer_.reset();
-            return ok;
-        }
-        // Older builds' leftovers directly in `dir` first (moved aside or in
-        // place), then those inside scan folders (always in place).
-        bool RecoverLeftovers(bool move_aside) override
-        {
-            bool flat = RecoverInterruptedRecording(dir_, move_aside, profiles_);
-            return RecoverScanFolders(dir_, profiles_) && flat;
-        }
-        // The output directory until the first recording, then the folder of
-        // the current or last one.
-        std::string Location() const override { return location_; }
-
-    private:
         std::string dir_;
         RecordingProfile profile_;
         std::vector<RecordingProfile> profiles_;
         std::string station_;
         std::string location_;
         std::unique_ptr<ContinuousDataWriter> writer_;
+        std::string summary_dir_; // the open or last opened recording, for WriteSummary
+        int summary_index_ = 0;
     };
 }

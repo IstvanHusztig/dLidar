@@ -21,6 +21,8 @@ namespace dlidar::test
         int append_delay_ms = 0;  // a slow disk
         std::string open_location; // Location() after a successful Open (empty: unchanged), like a scan folder
         bool throw_passage_log = false; // OpenPassageLog throws (the detector's setup fails)
+        bool throw_event_log = false;   // OpenEventLog throws
+        bool throw_event_append = false; // EventLog::Append throws
 
         bool Open() override
         {
@@ -64,6 +66,38 @@ namespace dlidar::test
                 throw std::runtime_error("no passage files");
             return std::make_unique<Log>(*this);
         }
+        std::unique_ptr<EventLog> OpenEventLog() override
+        {
+            if (throw_event_log)
+                throw std::runtime_error("no events file");
+            std::lock_guard<std::mutex> lock(mutex_);
+            event_logs++;
+            events_open_ = true;
+            return std::make_unique<Events>(*this);
+        }
+
+        // The events file's rows, in order (any thread).
+        struct EventRow
+        {
+            DeviceWarning warning;
+            std::optional<double> t;
+        };
+        std::vector<EventRow> EventRows() const
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return event_rows_;
+        }
+        int event_logs = 0; // event logs opened
+        void WriteSummary() override
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            summaries++;
+            rows_at_summary = event_rows_.size();
+            log_open_at_summary = events_open_;
+        }
+        int summaries = 0;           // WriteSummary calls
+        size_t rows_at_summary = 0;  // event rows when it was called
+        bool log_open_at_summary = false;
 
         // The blind-passage log's rows, in order (any thread).
         std::vector<PassageWindowRow> Windows() const
@@ -71,10 +105,15 @@ namespace dlidar::test
             std::lock_guard<std::mutex> lock(mutex_);
             return windows_;
         }
+        // The blind-passage starts and ends among the event rows.
         std::vector<PassageEvent> PassageEvents() const
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            return passage_events_;
+            std::vector<PassageEvent> out;
+            for (const EventRow &r : event_rows_)
+                if (r.warning.passage)
+                    out.push_back(*r.warning.passage);
+            return out;
         }
 
         // Read after the recording finished.
@@ -91,16 +130,29 @@ namespace dlidar::test
                 std::lock_guard<std::mutex> lock(s.mutex_);
                 s.windows_.push_back(row);
             }
-            void AppendEvent(const PassageEvent &e) override
+        };
+        struct Events : EventLog
+        {
+            explicit Events(MemoryStorage &s) : s(s) {}
+            ~Events() override
             {
                 std::lock_guard<std::mutex> lock(s.mutex_);
-                s.passage_events_.push_back(e);
+                s.events_open_ = false;
+            }
+            MemoryStorage &s;
+            void Append(const DeviceWarning &w, std::optional<double> t) override
+            {
+                if (s.throw_event_append)
+                    throw std::runtime_error("events file broke");
+                std::lock_guard<std::mutex> lock(s.mutex_);
+                s.event_rows_.push_back({w, t});
             }
         };
 
         mutable std::mutex mutex_;
         std::string location_ = "memory";
         std::vector<PassageWindowRow> windows_;
-        std::vector<PassageEvent> passage_events_;
+        std::vector<EventRow> event_rows_;
+        bool events_open_ = false;
     };
 }

@@ -29,7 +29,7 @@ namespace dlidar
     // computed once a later window's point arrives. One finished window may wait
     // while the detector computes; a newer one replaces it and the older is logged
     // as dropped, so the capture never waits. Starts and ends go to `events` as
-    // warnings and to the log. A failure ends only the detector: Feed and Finish
+    // warnings (the recording writes their rows) and its windows to the log. A failure ends only the detector: Feed and Finish
     // never throw, a failure on either thread becomes BlindPassageFailed.
     class PassageMonitor
     {
@@ -45,7 +45,8 @@ namespace dlidar
                 thread_ = std::thread([this] { Run(); });
         }
 
-        // After a failed recording: stops without the last window.
+        // After a failed recording: stops; the window still being filled is
+        // lost, one already handed off is still computed.
         ~PassageMonitor() { Stop(); }
 
         // True while blind passages can be reported (DeviceStatus::passage_monitor).
@@ -278,19 +279,13 @@ namespace dlidar
             }
         }
 
-        void Report(const PassageEvent &e)
+        // The events file's row comes from the recording's events (RecordSession).
+        void Report(const PassageEvent &e) { events_.OnWarning(PassageWarning(e)); }
+
+    public:
+        static DeviceWarning PassageWarning(const PassageEvent &e)
         {
-            if (log_)
-                log_->AppendEvent(e);
-            char text[160];
-            if (e.start)
-                snprintf(text, sizeof text, "WARNING: blind passage along (%.2f, %.2f, %.2f) since %.1f s", e.axis[0], e.axis[1],
-                         e.axis[2], e.t);
-            else
-                snprintf(text, sizeof text, "blind passage ended after %.1f s%s", e.duration,
-                         e.note.empty() ? "" : (" (" + e.note + ")").c_str());
-            DeviceWarning w{e.start ? WarningKind::BlindPassage : WarningKind::BlindPassageEnd, text, e};
-            events_.OnWarning(w);
+            return {e.start ? WarningKind::BlindPassage : WarningKind::BlindPassageEnd, PassageEventText(e), e};
         }
     };
 }

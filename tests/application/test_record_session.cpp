@@ -267,6 +267,10 @@ void CheckWatchdog(const std::function<void(FakeSensor &)> &tail)
     CHECK(sensor.Pending() > 0, "stopped by the watchdog, not by the end of the packets");
     std::vector<std::string> states = events.States();
     CHECK((states == std::vector<std::string>{"preparing", "recording", "finalizing", "error"}), "states %zu", states.size());
+    std::vector<MemoryStorage::EventRow> rows = storage.EventRows();
+    CHECK(rows.size() == 1 && rows[0].warning.kind == WarningKind::SensorSilent && rows[0].t && *rows[0].t > 0 &&
+              Level(rows[0].warning.kind) == WarningLevel::Error,
+          "sensor_silent row (%zu rows)", rows.size());
 }
 
 void TestSensorSilent()
@@ -315,7 +319,7 @@ void TestRecordingIdentity()
         RecordSession session(sensor, storage, events, config);
         CHECK(session.Run(StopToken()), "run failed");
         std::string report = storage.chunks.empty() ? std::string() : storage.chunks.back().timing_report;
-        const std::string head = "{\n  \"recording_format_version\": 5,\n  \"sensor_model\": \"fake_sensor\",\n";
+        const std::string head = "{\n  \"recording_format_version\": 6,\n  \"sensor_model\": \"fake_sensor\",\n";
         CHECK(report.compare(0, head.size(), head) == 0, "%s", report.substr(0, 120).c_str());
         bool has = report.find("\"imu_position_m\"") != std::string::npos;
         CHECK(has == with_position, "imu_position_m present %d, expected %d", has, with_position);
@@ -506,9 +510,98 @@ void TestBlindPassage()
     CHECK(SameChunks(c, b), "same chunks without the detector");
 }
 
+// Every warning of a recording goes into its events file (openspec
+// scans-summary), in the order raised, with the recording time.
+void TestEventRows()
+{
+    printf("events file: every warning in order, with t; failures keep their rows\n");
+    {
+        // A dirty lens from the first packet, then low space after 3 chunks.
+        FakeSensor sensor;
+        sensor.endless = true;
+        sensor.dirtiness = 7.5f;
+        sensor.on_poll = [](int) { std::this_thread::sleep_for(std::chrono::microseconds(50)); };
+        MemoryStorage storage;
+        storage.room_for = 3;
+        RecordingEvents events;
+        RecordSession session(sensor, storage, events, Config(0));
+        CHECK(session.Run(StopToken()), "run");
+        std::vector<MemoryStorage::EventRow> rows = storage.EventRows();
+        std::vector<std::string> texts, warned;
+        for (const auto &r : rows)
+            texts.push_back("warning:" + r.warning.text);
+        for (const std::string &e : events.Events())
+            if (e.rfind("warning:", 0) == 0)
+                warned.push_back(e);
+        CHECK(!rows.empty() && texts == warned, "every warning has its row, in order (%zu rows)", rows.size());
+        CHECK(!rows.empty() && rows[0].warning.kind == WarningKind::LensDirty && !rows[0].t, "lens warning before the first point: no t");
+        CHECK(!rows.empty() && rows.back().warning.kind == WarningKind::StorageLowSpace && rows.back().t && *rows.back().t > 0,
+              "low space with t");
+        CHECK(storage.event_logs == 1, "one events file");
+        CHECK(storage.summaries == 1 && storage.rows_at_summary == rows.size() && !storage.log_open_at_summary,
+              "summary written once, after the last row, with the events file closed");
+    }
+    {
+        FakeSensor sensor;
+        sensor.endless = true;
+        MemoryStorage storage;
+        storage.throw_at_append = 2;
+        RecordingEvents events;
+        RecordSession session(sensor, storage, events, Config(100000));
+        CHECK(!session.Run(StopToken()), "storage throws");
+        std::vector<MemoryStorage::EventRow> rows = storage.EventRows();
+        CHECK(rows.size() == 1 && rows[0].warning.kind == WarningKind::StorageFailed && rows[0].t, "storage_failed row");
+    }
+    {
+        FakeSensor sensor;
+        sensor.endless = true;
+        sensor.on_poll = [](int n) {
+            if (n == 200)
+                throw std::runtime_error("socket gone");
+        };
+        MemoryStorage storage;
+        RecordingEvents events;
+        RecordSession session(sensor, storage, events, Config(100000));
+        CHECK(!session.Run(StopToken()), "sensor throws");
+        std::vector<MemoryStorage::EventRow> rows = storage.EventRows();
+        CHECK(!rows.empty() && rows.back().warning.kind == WarningKind::RecordingFailed &&
+                  rows.back().warning.text == "ERROR: the recording stopped on an internal error: socket gone",
+              "the final error is the last row");
+        CHECK(storage.summaries == 1 && storage.rows_at_summary == rows.size(), "summary after the final error too");
+    }
+    {
+        FakeSensor sensor;
+        sensor.endless = true;
+        MemoryStorage storage;
+        storage.fail_open = true;
+        RecordingEvents events;
+        RecordSession session(sensor, storage, events, Config(100000));
+        CHECK(!session.Run(StopToken()), "open fails");
+        CHECK(storage.event_logs == 0 && storage.EventRows().empty() && storage.summaries == 0,
+              "no events or summary file without the recording's files");
+    }
+    // An events file that fails changes nothing else.
+    auto run = [](MemoryStorage &storage, RecordingEvents &events) {
+        FakeSensor sensor;
+        Script(sensor);
+        sensor.dirtiness = 7.5f;
+        RecordSession session(sensor, storage, events, Config());
+        return session.Run(StopToken());
+    };
+    MemoryStorage normal, broken_append, broken_open;
+    broken_append.throw_event_append = true;
+    broken_open.throw_event_log = true;
+    RecordingEvents e1, e2, e3;
+    CHECK(run(normal, e1) && run(broken_append, e2) && run(broken_open, e3), "all three runs succeed");
+    CHECK(!normal.EventRows().empty() && broken_append.EventRows().empty() && broken_open.EventRows().empty(), "rows only in the normal run");
+    CHECK(SameChunks(normal.chunks, broken_append.chunks) && SameChunks(normal.chunks, broken_open.chunks), "same chunks");
+    CHECK(e1.Events() == e2.Events() && e1.Events() == e3.Events(), "same events on the channels");
+}
+
 int main()
 {
     TestBlindPassage();
+    TestEventRows();
     TestClockFaultPreservesPartialChunk();
     TestClockFaultFlushesAutoWarmup();
     TestFullRecording();

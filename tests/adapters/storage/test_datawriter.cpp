@@ -11,6 +11,7 @@
 #include "adapters/storage/recovery.h"
 #include "adapters/storage/file_recording_storage.h"
 #include "adapters/storage/laz_reader.h"
+#include "adapters/storage/summary_file.h"
 #include "app/signals.h"
 #include "domain/recording/recording_info.h"
 #include <dll/laszip_api.h>
@@ -381,16 +382,17 @@ void TestLeftoverTempConverted(int format)
             memcpy(header + 8, &record_size, sizeof record_size);
             bin.write(header, sizeof header);
         }
-        else if (format == 3 || format == 4)
+        else if (format >= 3 && format <= 5)
         {
-            // A leftover of a format 3 or 4 build: the same layout, its own magic.
+            // A leftover of a format 3, 4 or 5 build: the same layout, its own magic.
             std::ostringstream h;
             WritePointsTempHeader(h, kRecordingProfile.sensor_id);
             std::string header = h.str();
-            memcpy(&header[0], format == 3 ? kPointsTempMagicV3 : kPointsTempMagicV4, sizeof kPointsTempMagicV3);
+            memcpy(&header[0], format == 3 ? kPointsTempMagicV3 : format == 4 ? kPointsTempMagicV4 : kPointsTempMagicV5,
+                   sizeof kPointsTempMagicV3);
             bin << header;
         }
-        else if (format == 5)
+        else if (format == 6)
             WritePointsTempHeader(bin, kRecordingProfile.sensor_id);
         for (int64_t i = 0; i < 25000; i++)
         {
@@ -411,6 +413,11 @@ void TestLeftoverTempConverted(int format)
         for (int i = 0; i < 10; i++)
             AppendImuRow(rows, Imu(i));
         csv << rows << "0.0010000000474974 -0.2500000000";
+        if (format == 6)
+        {
+            FileEventLog log(dir, 1);
+            log.Append({WarningKind::StorageSlow, "WARNING: slow"}, 2.5);
+        }
     }
     CHECK(sizeof(PointRecord) == 48 && sizeof(PointDLidarV1) == 32, "PointRecord is %zu bytes", sizeof(PointRecord));
 
@@ -421,6 +428,13 @@ void TestLeftoverTempConverted(int format)
     CHECK(fs::exists(JoinPath(dir, LazName(1))), "missing lidar0001.laz");
     CHECK(!fs::exists(JoinPath(dir, PointsTempName(1))), "temp file left");
     CheckLaz(dir, 25000, format);
+    // The recovered recording gets its summary file, with its warnings up to the interruption.
+    ScanSummary summary;
+    CHECK(ReadSummaryFile(JoinPath(dir, SummaryName(1)), summary) && !summary.summary, "summary file of the leftover");
+    if (format == 6)
+        CHECK(summary.events_recorded && summary.events.size() == 1 && summary.events[0].kind == WarningKind::StorageSlow &&
+                  summary.events[0].t == 2.5,
+              "the leftover's warning");
 
     // Nothing left to recover: a second start does nothing.
     CHECK(RecoverInterruptedRecording(dir, true, {kRecordingProfile}), "second recovery");
@@ -631,7 +645,7 @@ void TestRecordingInfo()
     info.work_mode = 0;
     std::string report = "{\n  \"format_version\": 1,\n  \"imu_time_source\": \"sensor\"\n}\n";
     std::string j = AddRecordingInfo(report, info);
-    CHECK(j.find("\"recording_format_version\": 5,\n  \"sensor_model\": \"unknown\",\n") != std::string::npos, "%s",
+    CHECK(j.find("\"recording_format_version\": 6,\n  \"sensor_model\": \"unknown\",\n") != std::string::npos, "%s",
           j.c_str());
     CHECK(j.find("imu_position_m") == std::string::npos, "no IMU position unless the sensor gives one: %s", j.c_str());
     CHECK(j.find("\"lidar_firmware_version\": \"2.3.\\\"4\\\"\",") != std::string::npos, "%s", j.c_str());
@@ -776,9 +790,10 @@ void RecordOnce(FileRecordingStorage &storage)
 
 // With a station name each recording gets its own folder; without one the
 // files stay flat (replay tools).
-// The blind-passage files (format 5): created with their headers when the
-// recording opens, every row on disk as soon as it is appended (a kill keeps
-// it), whole rows in fixed formats; no .csv/.las/.laz.
+// The blind-passage windows (format 5) and the events file (format 6):
+// created with their headers when the recording opens, every row on disk as
+// soon as it is appended (a kill keeps it), whole rows in fixed formats; the
+// blind-passage rows keep their format 5 columns; no .csv/.las/.laz.
 void TestPassageFiles()
 {
     printf("eventsNNNN.tsv and passageNNNN.tsv: headers, rows on disk at once\n");
@@ -787,13 +802,14 @@ void TestPassageFiles()
     CHECK(storage.Open(), "open");
     std::string folder = storage.Location();
     std::unique_ptr<PassageLog> log = storage.OpenPassageLog();
-    CHECK(log != nullptr, "log");
+    std::unique_ptr<EventLog> event_log = storage.OpenEventLog();
+    CHECK(log != nullptr && event_log != nullptr, "logs");
     auto read = [](const std::string &path) {
         std::ifstream in(path, std::ios::binary);
         return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     };
     const std::string events = JoinPath(folder, PassageEventsName(1)), windows = JoinPath(folder, PassageWindowsName(1));
-    CHECK(read(events) == FilePassageLog::kEventsHeader && read(windows) == FilePassageLog::kWindowsHeader, "headers only");
+    CHECK(read(events) == FileEventLog::kHeader && read(windows) == FilePassageLog::kWindowsHeader, "headers only");
 
     PassageWindowRow row;
     row.reading.window = 7;
@@ -832,14 +848,16 @@ void TestPassageFiles()
     start.value = 3.2;
     start.l_min = 3.2;
     start.ratio = 0.004;
-    log->AppendEvent(start);
+    event_log->Append({WarningKind::LensDirty, "WARNING: lens\tdirty\r\nline 2"}, std::nullopt);
+    event_log->Append({WarningKind::BlindPassage, PassageEventText(start), start}, 7.5);
     PassageEvent end = start;
     end.start = false;
     end.t = 10;
     end.decided_t = 10;
     end.duration = 7;
     end.note = "recording_end";
-    log->AppendEvent(end);
+    event_log->Append({WarningKind::BlindPassageEnd, PassageEventText(end), end}, 10.0);
+    event_log->Append({WarningKind::StorageFailed, "ERROR: writing the recording failed: disk"}, 12.25);
 
     // Before the log or the storage closes: already on disk.
     const std::string w = read(windows), e = read(events);
@@ -848,10 +866,21 @@ void TestPassageFiles()
                    "8\t8.000000\t900\t\t\t\tdropped\t\t\t\t\t\t\t\t1\t\n"
                    "9\t9.000000\t10\t10\t4\t0\tunread\t\t\t\t\t\t\t\t0\t0.250\n",
           "windows:\n%s", w.c_str());
-    CHECK(e == std::string(FilePassageLog::kEventsHeader) +
-                   "start\t3.000000\t6.000000\t3.000000\t0.980000000\t0.100000000\t0.050000000\tl_min\t3.2\t3.2\t0.004\t\t\n"
-                   "end\t10.000000\t10.000000\t3.000000\t0.980000000\t0.100000000\t0.050000000\tl_min\t3.2\t3.2\t0.004\t7.000000\trecording_end\n",
+    CHECK(e == std::string(FileEventLog::kHeader) +
+                   "lens_dirty\t\t\t\t\t\t\t\t\t\t\t\t\twarning\tWARNING: lens dirty  line 2\n"
+                   "start\t3.000000\t6.000000\t3.000000\t0.980000000\t0.100000000\t0.050000000\tl_min\t3.2\t3.2\t0.004\t\t\twarning\t"
+                   "WARNING: blind passage along (0.98, 0.10, 0.05) since 3.0 s\n"
+                   "end\t10.000000\t10.000000\t3.000000\t0.980000000\t0.100000000\t0.050000000\tl_min\t3.2\t3.2\t0.004\t7.000000\trecording_end\t"
+                   "warning\tblind passage ended after 7.0 s (recording_end)\n"
+                   "storage_failed\t12.250000\t\t\t\t\t\t\t\t\t\t\t\terror\tERROR: writing the recording failed: disk\n",
           "events:\n%s", e.c_str());
+    // The format 5 header is the format 6 one without the appended columns.
+    CHECK(std::string(FileEventLog::kHeader).rfind(std::string(FileEventLog::kHeaderV5).substr(0, strlen(FileEventLog::kHeaderV5) - 1), 0) == 0,
+          "format 6 header extends format 5");
+    // A long text is cut on a UTF-8 boundary.
+    std::string long_text(1023, 'a');
+    long_text += "\xc3\xa9"; // é across byte 1024
+    CHECK(FileEventLog::CleanText(long_text) == std::string(1023, 'a'), "cut before the split character");
     // Every row has the header's column count.
     auto columns = [](const std::string &text) {
         std::set<size_t> counts;
@@ -864,7 +893,25 @@ void TestPassageFiles()
     CHECK(columns(w).size() == 1 && columns(e).size() == 1, "same column count in every row");
     log.reset();
     CHECK(storage.Close(), "close");
-    CHECK(read(windows) == w && read(events) == e, "unchanged by the close");
+    // Warnings during the finalization still go in: the file outlives Close.
+    event_log->Append({WarningKind::RecordingFailed, "ERROR: x"}, 13.0);
+    CHECK(read(events) == e + "recording_failed\t13.000000\t\t\t\t\t\t\t\t\t\t\t\terror\tERROR: x\n", "row after close");
+    event_log.reset();
+    // The summary file, after the last warning: the same as timing + events read directly.
+    storage.WriteSummary();
+    ScanSummary from_file, direct = BuildScanSummary(folder, 1);
+    CHECK(ReadSummaryFile(JoinPath(folder, SummaryName(1)), from_file), "summary file reads");
+    bool same = from_file.events_recorded == direct.events_recorded && from_file.events.size() == direct.events.size() &&
+                direct.events.size() == 4 && !from_file.summary == !direct.summary;
+    for (size_t i = 0; same && i < direct.events.size(); i++)
+    {
+        const ScanEvent &a = from_file.events[i], &b = direct.events[i];
+        same = a.t == b.t && a.kind == b.kind && a.text == b.text && !a.passage == !b.passage && a.duration == b.duration &&
+               a.note == b.note && (!a.passage || (a.passage->t == b.passage->t && a.passage->axis == b.passage->axis &&
+                                                   a.passage->ratio == b.passage->ratio && a.passage->reading == b.passage->reading));
+    }
+    CHECK(same, "summary file == timing + events (%zu events)", direct.events.size());
+    CHECK(read(windows) == w, "unchanged by the close");
     size_t data_files = 0;
     for (const auto &f : fs::directory_iterator(folder))
         data_files += f.path().extension() == ".csv" || f.path().extension() == ".laz" || f.path().extension() == ".las";
@@ -1015,6 +1062,7 @@ int main()
     TestLeftoverTempConverted(3);
     TestLeftoverTempConverted(4);
     TestLeftoverTempConverted(5);
+    TestLeftoverTempConverted(6);
     TestPassageFiles();
     TestLazReader();
     TestLeftoverOtherSensor();
