@@ -337,7 +337,7 @@ What a scan keeps about its recording (openspec `scans-summary`): argument `name
 | `events_recorded` | `true` when the scan kept every warning (recording format 6 and later). `false` for older scans: format 5 scans give only their blind passages, older ones none. |
 | `truncated` | only when the events do not all fit into the 16 KiB answer: how many were left out at the end. |
 
-Levels: `error` for `storage_failed`, `sensor_failed`, `sensor_silent`, `recording_failed` and `blind_passage_failed`; `warning` for `lens_dirty`, `storage_slow`, `storage_low_space` and `blind_passage`. Errors: `not_found`, `bad_request` (a name that would leave the output directory), `busy` (the scan is being recorded or saved).
+Levels: `error` for `storage_failed`, `sensor_failed`, `sensor_silent`, `recording_failed`, `blind_passage_failed` and `sensor_fault`; `warning` for `lens_dirty`, `storage_slow`, `storage_low_space` and `blind_passage`. Errors: `not_found`, `bad_request` (a name that would leave the output directory), `busy` (the scan is being recorded or saved).
 
 ```
 → {"v":1,"id":26,"cmd":"scans.summary","args":{"name":"dLidar-scan-0002"}}
@@ -353,7 +353,9 @@ Levels: `error` for `storage_failed`, `sensor_failed`, `sensor_silent`, `recordi
 | `progress` | `chunks`, `points` and `rec_t` (as in `status.get`), at most once per second |
 | `summary` | at the end of a recording: `imu_mode` (`sensor` = IMU times from the sensor's clock, the normal case; `host_aligned` = rebuilt from arrival times, a fallback; `auto` = too short to decide), `decision` (a readable reason, show as it is), `imu_in`, `imu_out`, `lost_samples` |
 
-Warning kinds: `lens_dirty`, `storage_failed`, `storage_slow`, `storage_low_space`, `sensor_failed`, `sensor_silent`, `recording_failed`, `blind_passage`, `blind_passage_end`. Warnings report events, not conditions: there is no "cleared" event, except that `blind_passage_end` ends what `blind_passage` started (see "Blind passages").
+Warning kinds: `lens_dirty`, `storage_failed`, `storage_slow`, `storage_low_space`, `sensor_failed`, `sensor_silent`, `recording_failed`, `blind_passage`, `blind_passage_end`, `sensor_fault`. Warnings report events, not conditions: there is no "cleared" event, except that `blind_passage_end` ends what `blind_passage` started (see "Blind passages"). A client must accept kinds it does not know (new ones may be added within protocol 1).
+
+`sensor_fault` (openspec `livox-diagnostics`): the sensor reports a fault of its own. On the Mid-360S that is an error or fatal fault (HMS) code, or its error state. It is sent once per new fault, during a recording or before `sensor_failed` at a failed start, and is never left out (`dropped`), like the blind-passage warnings. The text names the sensor's state and codes, with Livox's meaning and remedy: `ERROR: the sensor reports a fault: Mid-360S state error, core 55.86 C; fatal 0x0116 abnormal external voltage: check the external voltage (battery, cable); …`. The recording goes on; when the sensor then stops sending, `sensor_silent` follows, and `sensor_failed` and `sensor_silent` texts end with ` The sensor reports: …` when the sensor reports a fault. Warning and info codes are only logged (`log.get`).
 
 ### Blind passages
 

@@ -43,6 +43,7 @@ set_target_properties(livox_lidar_sdk_static PROPERTIES ARCHIVE_OUTPUT_DIRECTORY
 target_compile_options(livox_lidar_sdk_static PRIVATE -w)
 add_library(dlidar_livox STATIC
     src/adapters/livox_mid360s/livox_conversion.cpp
+    src/adapters/livox_mid360s/livox_health.cpp
     src/adapters/livox_mid360s/livox_mid360s_sensor.cpp
     src/adapters/livox_mid360s/live_livox_source.cpp
     src/adapters/livox_mid360s/synthetic_livox_source.cpp)
@@ -223,7 +224,7 @@ target_link_libraries(test_settings dlidar_app)
 target_compile_definitions(test_settings PRIVATE DLIDAR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 add_test(NAME settings COMMAND test_settings)
 
-foreach(t livox_conversion livox_sensor livox_time_alignment livox_packet_pool)
+foreach(t livox_conversion livox_sensor livox_time_alignment livox_packet_pool livox_health)
 add_executable(test_${t} tests/adapters/livox_mid360s/test_${t}.cpp)
 set_target_properties(test_${t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests)
 target_link_libraries(test_${t} dlidar_livox)

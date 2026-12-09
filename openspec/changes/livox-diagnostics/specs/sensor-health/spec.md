@@ -14,7 +14,7 @@ While dLidar is connected to a Mid-360S, it SHALL read the status the sensor sen
 - **THEN** dLidar still has its latest work state and codes
 
 ### Requirement: Status changes are logged with Livox's meanings
-dLidar SHALL write one journal line when the sensor's work state or set of non-zero fault codes changes, and once for the first status after a connection. The line SHALL give each non-zero code's abnormal ID (hex) and level (info, warning, error, fatal), with Livox's meaning and remedy for codes in Livox's published Mid-360 HMS table. The line SHALL start with `ERROR:` for a fatal or error code or the error work state, `WARNING:` for a warning code, and have no prefix otherwise.
+dLidar SHALL write one journal line when the sensor's work state or set of non-zero fault codes changes, and once for the first status after a connection. The line SHALL give each non-zero code's abnormal ID (hex) and level (info, warning, error, fatal), with Livox's meaning and remedy for codes in Livox's published Mid-360 HMS table.
 
 #### Scenario: Fault after a battery drop
 - **WHEN** the sensor reports work state error and the codes `0x01160004`, `0x02160003`, `0x02100003`, `0x04010002`
@@ -31,6 +31,13 @@ dLidar SHALL write one journal line when the sensor's work state or set of non-z
 #### Scenario: Unknown code
 - **WHEN** the sensor reports a code that is not in the table
 - **THEN** the line gives its abnormal ID and level, and says that it is not in Livox's table
+
+### Requirement: Status lines carry the level of what is new or serious
+A status line SHALL start with `ERROR:` while the sensor holds a fatal or error code or is in the error work state, with `WARNING:` when a warning code is new in it, and have no prefix otherwise.
+
+#### Scenario: A held warning code
+- **WHEN** the sensor keeps the warning `0x04010002` (it does until its next power-up) and its state goes from idle to sampling during a recording's start
+- **THEN** the first line holding the code starts with `WARNING:`, and the later state-change lines have no prefix
 
 ### Requirement: A failed start names the sensor's fault
 When a recording cannot start because the sensor does not stream, the error SHALL name the fault the sensor reports, if it reports one. If no status arrived during the start, dLidar SHALL ask the sensor for it once, waiting at most 2 s.

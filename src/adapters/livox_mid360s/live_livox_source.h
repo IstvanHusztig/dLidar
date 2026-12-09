@@ -1,5 +1,6 @@
 #pragma once
 
+#include "adapters/livox_mid360s/livox_health.h"
 #include "adapters/livox_mid360s/livox_packet_pool.h"
 #include "adapters/livox_mid360s/livox_packet_source.h"
 
@@ -54,6 +55,8 @@ namespace dlidar::livox
         bool Prepare(const StopToken &stop) override;
         RecordingInfo Versions() override { return info_; }
         void Stop() override; // work mode IDLE (best effort; the Mid-360S has no sleep)
+        // The sensor's latest status push (openspec livox-diagnostics).
+        std::optional<SensorHealth> Health() override { return health_.Health(); }
 
     private:
         explicit LiveLivoxSource(const LiveLivoxConfig &config) : config_(config) {}
@@ -68,6 +71,7 @@ namespace dlidar::livox
             int status = 0;
             uint8_t ret_code = 0;
             std::string version;
+            std::optional<LivoxStatus> status_info; // QueryLivoxLidarInternalInfo
         };
 
         LiveLivoxConfig config_;
@@ -82,11 +86,19 @@ namespace dlidar::livox
         std::string sn_, found_ip_;
         std::vector<std::unique_ptr<Pending>> pending_;
         bool stopped_ = false;
+        LivoxHealthTracker health_;
 
         static void OnPacket(uint32_t handle, uint8_t dev_type, LivoxLidarEthernetPacket *data, void *client_data);
         static void OnInfoChange(uint32_t handle, const LivoxLidarInfo *info, void *client_data);
         static void OnControl(livox_status status, uint32_t handle, LivoxLidarAsyncControlResponse *response, void *client_data);
         static void OnFirmware(livox_status status, uint32_t handle, LivoxLidarDiagInternalInfoResponse *response, void *client_data);
+        static void OnStatus(uint32_t handle, uint8_t dev_type, const char *info, void *client_data);
+        static void OnInternalInfo(livox_status status, uint32_t handle, LivoxLidarDiagInternalInfoResponse *response,
+                                   void *client_data);
+        // Takes a status into health_ and logs the line it gives, if any.
+        void TakeStatus(const LivoxStatus &status);
+        // Before a failed start: asks the sensor once (2 s) if no status came.
+        void QueryStatusIfNone(uint32_t handle);
 
         Pending *NewPending();
         // Waits up to 2 s for `p`; prints a warning naming `what` if it got no

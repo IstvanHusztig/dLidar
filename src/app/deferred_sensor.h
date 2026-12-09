@@ -20,6 +20,7 @@ public:
     {
         Stop();
         sensor_.reset();
+        last_health_.reset();
         if (stop.StopRequested())
             return true;
         sensor_ = open_();
@@ -29,6 +30,8 @@ public:
         if (sensor_->Prepare(stop))
             return true;
         Stop();
+        // The sensor goes, its last health report stays: the start error names it.
+        last_health_ = sensor_->Health();
         sensor_.reset();
         return false;
     }
@@ -44,6 +47,7 @@ public:
     }
     std::optional<float> LensDirtiness() override { return sensor_->LensDirtiness(); }
     dlidar::PacketDiagnostics *Diagnostics() override { return sensor_->Diagnostics(); }
+    std::optional<dlidar::SensorHealth> Health() override { return sensor_ ? sensor_->Health() : last_health_; }
     void Stop() override
     {
         if (sensor_ && !stopped_)
@@ -57,4 +61,5 @@ private:
     Open open_;
     std::unique_ptr<dlidar::LidarSensor> sensor_;
     bool stopped_ = true;
+    std::optional<dlidar::SensorHealth> last_health_;
 };

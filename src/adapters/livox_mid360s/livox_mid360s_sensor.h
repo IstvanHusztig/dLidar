@@ -27,6 +27,7 @@ namespace dlidar
         const PointPacketInfo &Points() const override { return points_; }
         void ConvertPoints(int64_t zero_ns, const PointFilter &filter, std::vector<PointRecord> &out) override;
         PacketDiagnostics *Diagnostics() override { return this; }
+        std::optional<SensorHealth> Health() override { return source_->Health(); }
         void Stop() override { source_->Stop(); }
 
         livox::LivoxPacketSource &Source() { return *source_; }

@@ -313,8 +313,8 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
         </ul>
       </div></div>
     <div class="down">↓</div>
-    <div class="stage app"><div class="who">6. Chunks<small>ChunkAssembler · LensMonitor</small></div>
-      <div class="what">Collects points (and the IMU samples released with them) into chunks of at least 14,000 points, the unit handed to the writer thread (chunks no longer limit a recording's length). Each full chunk goes into a queue. Every 10 s the lens dirtiness is checked; above 5% a warning is shown. If no points arrive for 10 s, a watchdog stops the recording.</div></div>
+    <div class="stage app"><div class="who">6. Chunks<small>ChunkAssembler · LensMonitor · HealthMonitor</small></div>
+      <div class="what">Collects points (and the IMU samples released with them) into chunks of at least 14,000 points, the unit handed to the writer thread (chunks no longer limit a recording's length). Each full chunk goes into a queue. Every 10 s the lens dirtiness is checked; above 5% a warning is shown. Every second the sensor's own fault report is read (the Mid-360S's status: its state and fault codes); a new fault is the warning <code>sensor_fault</code>, the recording goes on. If no points arrive for 10 s, a watchdog stops the recording, and its error names the sensor's fault if it reports one.</div></div>
     <div class="down">↓ queue (a separate writer thread, so a slow SD card never delays reading packets)</div>
     <div class="stage adapt"><div class="who">7. Writing<small>FileRecordingStorage</small></div>
       <div class="what">IMU rows are appended to <code>imuNNNN.csv</code>. Points go in raw form to <code>points_tempNNNN.bin</code>, and the packet log and packet state rows are written alongside. Everything on disk is always in a state that can be recovered.</div></div>
@@ -356,7 +356,8 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <tr><td>Disk nearly full (less than half the points temp file plus 500 MB free)</td><td>Stopped and saved like a normal stop, with a warning.</td></tr>
     <tr><td>Ctrl-C twice</td><td>The process is killed at once. The next start finishes the leftover recording inside its scan folder (one of an older build into <code>recovered_&lt;time&gt;/</code>), or run <code>./bin/dLidar --finalize</code> to finish it in place.</td></tr>
     <tr><td>Crash or power loss</td><td>Like a kill. A crash also cuts the CSV back to its last complete row. On the next start the points are recovered and a partial last CSV row is trimmed.</td></tr>
-    <tr><td>Sensor does not start</td><td>L2: Error after 10 s without a packet (or 60 s without its status). Mid-360S: Error if it is not found within 10 s, or sends no packet for 10 s or no points within 60 s. No files.</td></tr>
+    <tr><td>Sensor does not start</td><td>L2: Error after 10 s without a packet (or 60 s without its status). Mid-360S: Error if it is not found within 10 s, or sends no packet for 10 s or no points within 60 s. No files. If the sensor reports a fault of its own (for example fatal 0x0116, abnormal external voltage: a nearly empty battery), the warning <code>sensor_fault</code> comes first and the error names the fault.</td></tr>
+    <tr><td>Sensor reports a fault</td><td>The Mid-360S sends its state and fault codes about once a second. Every change is a journal line with Livox's meaning and remedy (<code>ERROR:</code> for error and fatal codes, <code>WARNING:</code> for warnings). During a recording a new error or fatal fault is the warning <code>sensor_fault</code> (phone, scan's events and summary); the recording goes on.</td></tr>
     <tr><td>Sensor stops sending points during a recording (power or connection lost, it restarted)</td><td>After 10 s without points the watchdog stops the capture; what was captured is written, the files closed, the sensor stopped, Error.</td></tr>
     <tr><td>Storage cannot open or fails</td><td>The capture stops at once (rather than filling the memory), what was written is closed, Error.</td></tr>
     <tr><td>Any internal exception</td><td>The chunks already captured are written, the files closed, the sensor stopped, Error. The process keeps running and accepts a new start.</td></tr>
@@ -371,7 +372,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <div class="ring adapt"><div class="label">adapters <small>· the outside world · <code>src/adapters/</code></small></div>
       <div class="items">unitree_l2/ (the sensor, Unitree SDK), storage/ (files, LAZ via LASzip, recovery), console/ (texts)</div>
       <div class="ring app"><div class="label">application <small>· use cases and ports · <code>src/application/</code></small></div>
-        <div class="items">ports/ (LidarSensor, RecordingStorage, DeviceEvents), capture/ (RecordSession, CaptureTiming, ChunkAssembler, LensMonitor), device/ (ScannerController, EventHub)</div>
+        <div class="items">ports/ (LidarSensor, RecordingStorage, DeviceEvents), capture/ (RecordSession, CaptureTiming, ChunkAssembler, LensMonitor, HealthMonitor), device/ (ScannerController, EventHub)</div>
         <div class="ring domain"><div class="label">domain <small>· data and pure rules · <code>src/domain/</code></small></div>
           <div class="items">recording/ (PointRecord, ImuSample, file records), timing/ (ImuTimeline, ImuTimestamper), geometry/ (AxisMap, PointFilter)</div>
         </div>
@@ -398,6 +399,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <tr><td>Talking to the L2, start-up sequence, versions</td><td>adapter</td><td><code>adapters/unitree_l2/live_l2_source.cpp</code></td></tr>
     <tr><td>Decoding L2 packets (point math, IMU units)</td><td>adapter</td><td><code>adapters/unitree_l2/l2_conversion.cpp</code></td></tr>
     <tr><td>Talking to the Mid-360S (Livox-SDK2, start-up, packet pool)</td><td>adapter</td><td><code>adapters/livox_mid360s/live_livox_source.cpp</code>, <code>livox_packet_pool.h</code></td></tr>
+    <tr><td>The Mid-360S's own status (state, fault codes, Livox's meanings)</td><td>adapter</td><td><code>adapters/livox_mid360s/livox_health.cpp</code></td></tr>
     <tr><td>Decoding Mid-360S packets</td><td>adapter</td><td><code>adapters/livox_mid360s/livox_conversion.cpp</code></td></tr>
     <tr><td>Choosing the sensor, the settings file</td><td>app</td><td><code>app/sensor_factory.cpp</code>, <code>app/settings.cpp</code></td></tr>
     <tr><td>L2 diagnostics columns (<code>packetstate</code>)</td><td>adapter</td><td><code>adapters/unitree_l2/l2_packet_state.h</code></td></tr>
@@ -576,7 +578,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
   <ul>
     <li><a href="architecture.md">architecture.md</a>: the architecture in full, with the deferred items.</li>
     <li><a href="recording-format.md">recording-format.md</a>: every field of every file, per sensor.</li>
-    <li><a href="livox_mid360s.md">livox_mid360s.md</a>: the Livox Mid-360S: how it is read, its frames and IMU position, network setup, bring-up checklist.</li>
+    <li><a href="livox_mid360s.md">livox_mid360s.md</a>: the Livox Mid-360S: how it is read, its frames and IMU position, its own status and fault codes, network setup, bring-up checklist.</li>
     <li><a href="recording-format-2.html">recording-format-2.html</a>: what recording format 2 added, for dMapper's intensity correction, and how it was verified.</li>
     <li><a href="imu_lidar_time_alignment.md">imu_lidar_time_alignment.md</a>: how IMU and point times are aligned.</li>
     <li><a href="l2_point_conversion.md">l2_point_conversion.md</a>: the L2 point math.</li>

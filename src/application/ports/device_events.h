@@ -54,7 +54,8 @@ namespace dlidar
         RecordingFailed, // an internal error ended the recording
         BlindPassage,    // a blind passage started (`passage` set)
         BlindPassageEnd, // a blind passage ended (`passage` set)
-        BlindPassageFailed // the detector stopped on an error (log only; the recording goes on)
+        BlindPassageFailed, // the detector stopped on an error (log only; the recording goes on)
+        SensorFault         // the sensor reports a fault of its own (openspec livox-diagnostics)
     };
 
     // A kind's stable name: the phone protocol's `kind` and the events file's
@@ -73,6 +74,7 @@ namespace dlidar
         case WarningKind::BlindPassage: return "blind_passage";
         case WarningKind::BlindPassageEnd: return "blind_passage_end";
         case WarningKind::BlindPassageFailed: return "blind_passage_failed";
+        case WarningKind::SensorFault: return "sensor_fault";
         }
         return "unknown";
     }
@@ -80,7 +82,7 @@ namespace dlidar
     // The kind with that name, if any.
     inline std::optional<WarningKind> WarningKindFromName(const std::string &name)
     {
-        for (int i = 0; i <= (int)WarningKind::BlindPassageFailed; i++)
+        for (int i = 0; i <= (int)WarningKind::SensorFault; i++)
             if (name == WarningKindName((WarningKind)i))
                 return (WarningKind)i;
         return std::nullopt;
@@ -103,6 +105,7 @@ namespace dlidar
         case WarningKind::SensorSilent:
         case WarningKind::RecordingFailed:
         case WarningKind::BlindPassageFailed:
+        case WarningKind::SensorFault:
             return WarningLevel::Error;
         case WarningKind::LensDirty:
         case WarningKind::StorageSlow:
@@ -119,7 +122,7 @@ namespace dlidar
     // Kinds that must reach every phone: never dropped from an event queue.
     inline bool KeepWarning(WarningKind k)
     {
-        return k == WarningKind::BlindPassage || k == WarningKind::BlindPassageEnd;
+        return k == WarningKind::BlindPassage || k == WarningKind::BlindPassageEnd || k == WarningKind::SensorFault;
     }
 
     struct DeviceWarning

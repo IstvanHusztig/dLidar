@@ -80,7 +80,7 @@ The events file (`kind` column) and the summary file take it as they are. A form
 - **`struct HmsEntry { uint16_t id_first, id_last; uint8_t level_or_0; const char *meaning, *remedy; }`** and the table. The rows are transcribed from Livox's Mid-360 HMS page, with the source URL in a comment.
 - **`std::string DescribeStatus(const LivoxStatus &)`** builds the text: state name, then each non-zero code as "fatal 0x0116 abnormal external voltage: check the external voltage". Unknown IDs read "error 0x0xyz (not in Livox's table)". Info and warning codes appear in the journal text but do not set `fault`.
 - **`class LivoxHealthTracker`** (pure, thread-safe):
-  - `Update(const LivoxStatus &)` → an `optional<std::string>` journal line when the state or the set of non-zero codes changed (or for the first status). The `ERROR:`/`WARNING:` prefix comes from the highest level present.
+  - `Update(const LivoxStatus &)` → an `optional<std::string>` journal line when the state or the set of non-zero codes changed (or for the first status). The prefix is `ERROR:` while an error/fatal code or the error state is held, and `WARNING:` for a warning code only on the line where it appears (found in the live test: the Mid-360S keeps `0x04010002` until its next power-up, so every normal state change of a recording — idle, motor start-up, ready, sampling — would otherwise be a warning line).
   - It increments `generation` when a fatal/error code appears that the previous status did not have, or when the state becomes error.
   - `Health()` → `SensorHealth`.
 

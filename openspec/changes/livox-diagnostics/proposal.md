@@ -27,7 +27,7 @@ The cause was an almost empty battery. It took a packet capture to find it, whic
   - each code's level, and Livox's meaning and remedy for the codes in Livox's published Mid-360 HMS table;
   - codes outside the table with their number.
 
-  Fatal and error codes, and the error state, get the `ERROR:` prefix. Warning codes get `WARNING:`. Info codes get no prefix. The phone's `log.get` therefore shows them at the right level.
+  Fatal and error codes, and the error state, get the `ERROR:` prefix on every line while they are held. A warning code gets `WARNING:` on the line where it appears. Other lines get no prefix. The phone's `log.get` therefore shows them at the right level.
 - **Errors name the cause.** "The sensor did not start" and "no points from the sensor for 10 s" now end with the sensor's own fault, when it reports one. Example: "the Mid-360S reports: fatal 0x0116 abnormal external voltage: check the external voltage".
 - **New warning kind `sensor_fault` (level `error`).** It is raised while a recording runs, whenever the sensor reports a new fault: an error or fatal code, or the error work state.
   - It goes through the existing `warning` event and `status.get`'s `warnings`.

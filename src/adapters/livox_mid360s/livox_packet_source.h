@@ -1,8 +1,10 @@
 #pragma once
 
+#include "application/ports/lidar_sensor.h"
 #include "application/ports/stop_token.h"
 #include "domain/recording/recording_info.h"
 
+#include <optional>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -36,5 +38,7 @@ namespace dlidar::livox
         virtual bool Prepare(const StopToken &) { return true; }
         virtual RecordingInfo Versions() = 0;
         virtual void Stop() {}
+        // The sensor's own status, as LidarSensor::Health() (a replay has none).
+        virtual std::optional<SensorHealth> Health() { return std::nullopt; }
     };
 }

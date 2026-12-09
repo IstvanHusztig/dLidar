@@ -46,7 +46,7 @@ Enforcement:
 
 **Application (`src/application/`)**
 - `ports/`:
-  - `LidarSensor`: the sensor contract.
+  - `LidarSensor`: the sensor contract. Its optional `Health()` (openspec `livox-diagnostics`) is the sensor's own fault report: `SensorHealth` (`fault`, a readable `text`, a `generation` counted up per new fault), cached and non-blocking.
   - `RecordingStorage`; `HasRoom` (after each `Append`, on the writer thread) stops a recording that would not fit on the disk, which is then saved normally.
   - `DeviceEvents`: an output channel.
   - `DeviceControl`: the commands an input channel gives (`Status`, `StartRecording`, `StopRecording`); `ScannerController` implements it.
@@ -63,6 +63,7 @@ Enforcement:
   - `ChunkAssembler`.
   - `RecordSession`: one recording, with a writer thread so the SD card never stalls packet reading. Every warning of the recording goes through its `RecordedEvents` (a `DeviceEvents` decorator): while the files exist, it writes each into the `EventLog` with the current recording time, then forwards it unchanged; a failing log costs only the row.
   - `LensMonitor`.
+  - `HealthMonitor`: reads `Health()` at most once a second (`SessionConfig::health_check_interval`) and raises `sensor_fault` (level error, never dropped, `KeepWarning`) once per new fault; `FaultText` ends the start error (`sensor_failed`) and the silence error (`sensor_silent`) with the sensor's fault. It never stops a recording.
   - `PassageMonitor`: the blind-passage detector of one recording on its own thread. The capture thread hands it each chunk's points (`Feed`, never waiting: one finished window may wait, a newer one replaces it and the older is logged as dropped); starts and ends become `blind_passage` / `blind_passage_end` warnings (`DeviceWarning::passage`) and log rows; a failure ends only the detector (`blind_passage_failed`, log only). It never changes what is recorded. `SessionConfig::passage` holds its settings; `DeviceStatus` carries `rec_t` (newest point time) and `passage_monitor`.
 - `device/`:
   - `ScannerController`: the state machine and the command interface.
@@ -77,7 +78,7 @@ Enforcement:
   - `l2_conversion` and `l2_packet_state` handle the L2's packets.
   - `vendor/` holds Unitree's unmodified headers.
 - `livox_mid360s/`: `LivoxMid360sSensor` over a `LivoxPacketSource` (`docs/livox_mid360s.md`).
-  - `LiveLivoxSource` is the Livox-SDK2 reader: callbacks on the SDK's thread into a `LivoxPacketPool` that never drops, a best-effort start-up (commands may go unanswered) and the 2 s backlog drop.
+  - `LiveLivoxSource` is the Livox-SDK2 reader: callbacks on the SDK's thread into a `LivoxPacketPool` that never drops, a best-effort start-up (commands may go unanswered) and the 2 s backlog drop. Its status callback (`SetLivoxLidarInfoCallback`) feeds a `LivoxHealthTracker` (`livox_health.h`, pure: the SDK's status JSON, the HMS table, the journal line per change, `Health()`); a failed start without a status asks once (`QueryLivoxLidarInternalInfo`).
   - `SyntheticLivoxSource` replays a packet log as Mid-360S packets (`livox_packet_builder.h`).
   - `livox_conversion` and `livox_packet_state` handle the Mid-360S packets (only the SDK's packed structs).
 - `storage/`: `FileRecordingStorage`, `ContinuousDataWriter`, the LAZ encoder (the only LASzip user; it also reads a LAZ for the offline tools, `laz_reader.h`), the blind-passage windows (`FilePassageLog`, `passage_log_file.h`), the recording's warnings (`FileEventLog`, `file_event_log.h`), the scan's summary file (`summary_file.cpp`: its own small JSON writer and reader; written at the end of a recording and by recovery), recovery, packet log reading, and the crash guard. Given a station name (the device: `[phone] name`), `FileRecordingStorage` puts each recording into a new folder `<station>-scan-<nr>` and numbers its files `<nr>`; without one (replay tools, tests) it writes flat. `Location()` is the output directory until the first `Open()`, then the current or last scan folder. `FileScanStore` lists, renames (`renameat2(RENAME_NOREPLACE)`) and deletes the folders for the phone, and reads a scan's summary (its `summaryNNNN.json`, or for older scans `timingNNNN.json` and `eventsNNNN.tsv`, `scan_summary_reader.cpp`). `RecoverLeftovers` finishes flat leftovers of older builds (into `recovered_<time>/` on start) and then those inside scan folders, in place.
@@ -133,7 +134,7 @@ EventHub ──(async)──> PhoneEvents ──> Mailbox ──> PhoneLoop thre
 ```
 
 States: Idle → Preparing (sensor start-up) → Recording → Finalizing (sensor stopped, files finished) → Idle. The state is Error if the recording failed, with a warning first:
-- the sensor did not start (the L2 gives up after 10 s without a packet, or 60 s without its status; the Mid-360S if it is not found within 10 s, or sends no packet for 10 s or no points within 60 s); no files are written
+- the sensor did not start (the L2 gives up after 10 s without a packet, or 60 s without its status; the Mid-360S if it is not found within 10 s, or sends no packet for 10 s or no points within 60 s); no files are written. A sensor that reports a fault of its own (`Health()`) gets `sensor_fault` first, and the error names the fault (`DeferredSensor` keeps the report of the sensor it deletes)
 - the sensor sent no points for 10 s during the recording (`SessionConfig::sensor_silence_timeout`, host time; IMU packets do not count, so an L2 that restarted is caught too); the capture stops, what was captured is written and the files closed
 - the storage could not open or failed while writing; the capture then stops
 - an exception (sensor, storage, out of memory); the chunks already captured are written and the files closed
@@ -177,7 +178,7 @@ New code and refactors follow the SOLID principles on top of the dependency rule
 - **Single responsibility:** a class has one reason to change. `CaptureTiming` owns the timing, `ChunkAssembler` the chunks, `laz_encoder.cpp` is the only LASzip user (encoding, and reading for the offline tools). When a class gains a second job, split it instead of growing it.
 - **Open/closed:** a new sensor, input or output channel is a new adapter wired in `main.cpp`, not an edit of the core (see "How to add …"). If a feature needs a core change, extend a port or add one rather than branching on the concrete adapter.
 - **Liskov substitution:** every implementation of a port keeps its contract, so `FakeSensor`, `SyntheticL2Source`/`LiveL2Source` and `MemoryStorage`/`FileRecordingStorage` are interchangeable. What the port documents (units, frame, clock, return value on failure, threads) holds for each of them; the core tests with fakes only prove something because of this.
-- **Interface segregation:** ports stay small and shaped by the use case that calls them. Optional capabilities get a default (`LensDirtiness()`, `Diagnostics()`) so a sensor without them implements nothing extra; a method only one adapter needs does not go on a shared port.
+- **Interface segregation:** ports stay small and shaped by the use case that calls them. Optional capabilities get a default (`LensDirtiness()`, `Diagnostics()`, `Health()`) so a sensor without them implements nothing extra; a method only one adapter needs does not go on a shared port.
 - **Dependency inversion:** the core depends on ports, never on adapters, and receives them by reference or injection. Adapters are constructed only in `src/app/`.
 
 Byte-identical recordings come first: a SOLID cleanup that would change output goes to "Deferred" instead (like the timing report JSON).
@@ -190,7 +191,7 @@ Byte-identical recordings come first: a SOLID cleanup that would change output g
    - IMU samples in the same frame, in m/s² and rad/s, stamped on the same clock as the points
    - one record per packet with the host arrival time
 2. Fields of `PointRecord` the sensor does not have are 0.
-3. Provide its default `PointFilter`, and optionally `LensDirtiness()` and `Diagnostics()` (its own `packetstate` columns).
+3. Provide its default `PointFilter`, and optionally `LensDirtiness()`, `Diagnostics()` (its own `packetstate` columns) and `Health()` (its own fault report).
 4. Add a CMake library for it, and a case for it in `src/app/sensor_factory.cpp`. Add its section to the settings (`src/app/settings.cpp`, with its defaults in `device_config.h`, and the table in `docs/manual.html`).
 
 No core change is needed; `tests/application/fake_sensor.h` is a minimal example.
@@ -209,7 +210,8 @@ No core change is needed; `tests/application/fake_sensor.h` is a minimal example
 - `CaptureTiming` also holds the clock-integrity guard (reorder and backward-jump detection); a small `ClockGuard` in the domain would keep it single-purpose.
 - With confidence filtering on (the shipped `dlidar.toml`), a Mid-360S point packet with a version other than 0 or non-zero reserved header bytes ends the recording in Error, and so does one non-finite IMU sample: the bring-up check of the real firmware's headers (openspec `capture-integrity-livox-filter`) is still open.
 - `PointRecord` and the LAZ extra bytes keep the L2's layout (such as `raw_range` as uint16 mm); since format 3 each sensor defines what they mean (`RecordingProfile`, the Mid-360S puts distance and azimuth/elevation there). A sensor with other per-point data needs a new format.
-- The Mid-360S's lens/window status (HMS code 0x0104) is not read: the port's `LensDirtiness()` is a percentage, the Mid-360S gives a warning level.
+- The Mid-360S's lens/window status (HMS code 0x0104) is only logged (`livox-diagnostics`), not a `lens_dirty` warning: the port's `LensDirtiness()` is a percentage, the Mid-360S gives a warning level.
+- The L2 has no `Health()` yet.
 - `LidarSensor` has no IMU-clock capability yet. A sensor whose IMU is on another clock relies on the auto mode's fallback.
 - Removing or listing saved Wi-Fi networks (`wifi.forget`), and a live stream of new log lines. Today it serves protocol v1 (status, info, start, stop, Wi-Fi setup, the log) over the local socket and Bluetooth LE; any bonded phone may command (no per-phone allow-list).
 - The signal stop flag stays set once raised, so it ends every later recording too. Right for both modes: a signal ends the service.

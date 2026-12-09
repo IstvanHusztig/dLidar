@@ -93,7 +93,7 @@ namespace dlidar::phone
         bool closed_ = false;
 
         // The oldest event that may go: never the latest state, never a
-        // blind-passage warning (a few per minute; KeepWarning).
+        // blind-passage or sensor-fault warning (a few per minute; KeepWarning).
         void DropOldest()
         {
             size_t last_state = events_.size();

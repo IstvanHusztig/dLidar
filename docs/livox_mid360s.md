@@ -74,6 +74,25 @@ Packet diagnostics append counts and raw tags (see `docs/recording-format.md`). 
 
 From recording format 4 nine columns follow: the confidence counts, the reserved header bytes and the raw tags (`docs/recording-format.md`, `packetstateNNNN.tsv`).
 
+## The sensor's own status (openspec `livox-diagnostics`)
+
+The Mid-360S sends its status about once a second (command 0x0102, from port 56200 to the host's `push_msg_port` 56201), in every state, including when it sends no points. Livox-SDK2 turns it into a JSON text and hands it to `SetLivoxLidarInfoCallback`. `LiveLivoxSource::OnStatus` parses it with `ParseStatusJson` (`src/adapters/livox_mid360s/livox_health.cpp`, pure and tested without the sensor) and keeps it in a `LivoxHealthTracker`.
+
+| Key | JSON name | Meaning |
+|---|---|---|
+| 0x8006 | `cur_work_state` | 0x01 sampling, 0x02 idle, 0x04 error, 0x05 self-check, 0x06 motor start-up, 0x08 upgrade, 0x09 ready (Mid-360 protocol, "LiDAR Working Status"; the SDK's enum uses HAP names for the same numbers) |
+| 0x8007 | `core_temp` | 0.01 °C |
+| 0x800E | `lidar_diag_status` | 4 bits per module (system, scan, ranging, communication): 0 normal, 1 warning, 2 error, 3 safety error |
+| 0x8011 | `hms_code` | 8 fault codes, 0 = none: abnormal ID in bytes 3–2, level in byte 0 (1 info, 2 warning, 3 error, 4 fatal) |
+
+Every change of the state or the codes (and the first status of a connection) is one journal line: the state, the core temperature, and each code with Livox's meaning and remedy (the table in `livox_health.cpp`, from Livox's [Mid-360 HMS page](https://livox-wiki-en.readthedocs.io/en/latest/tutorials/new_product/mid360/hms_code_mid360.html); unknown IDs say "not in Livox's table"). A held error or fatal code or the error state gives `ERROR:`; a warning code gives `WARNING:` on the line where it appears only (the Mid-360S keeps `0x0401` until its next power-up, so every normal state change of a recording would otherwise be a warning). An error or fatal code or the error state is also a fault: `Health()` reports it, the core raises the phone warning `sensor_fault` once per new fault, and the start error (`sensor_failed`) and the silence error (`sensor_silent`) end with it. If a start fails before any status came, dLidar asks once with `QueryLivoxLidarInternalInfo` (2 s). Replays have no status, so the recordings are unchanged.
+
+### Troubleshooting
+
+- **2026-12-09, nearly empty battery:** the sensor answered pings and sent its status but no points; dLidar logged only "sent no packet for 10 s". The status held state error and `0x01160004` (fatal, abnormal external voltage), `0x02160003` and `0x02100003` (error, scan module abnormal, trying to recover) and `0x04010002` (warning, link down and recovered). After the battery swap: idle with only `0x04010002` (left from the restart). With `livox-diagnostics` the journal and the phone name the voltage fault.
+- `0x0104` (window dirty) is the sensor's own dirty-window warning: clean the dome.
+- The sensor's own log (`LivoxLidarStartLogger`) is not used: Livox-SDK2 1.5.2 supports only its real-time log, written by the SDK as binary `.dat` files for Livox support.
+
 ## What the recordings contain
 
 - **Files and units:** the same files, units, axes and timestamp rules as the L2 (`docs/recording-format.md`), with `sensor_model` `livox_mid360s` and the LAS system identifier `Livox Mid-360S`.

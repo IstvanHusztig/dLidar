@@ -56,6 +56,14 @@ namespace dlidar
         PointFilter default_filter;  // the sensor's blind zone, range and intensity floor
     };
 
+    // What the sensor reports about its own health (openspec livox-diagnostics).
+    struct SensorHealth
+    {
+        bool fault = false;      // the sensor reports a fault (an error it cannot ignore)
+        std::string text;        // human-readable: its state and codes, with meanings
+        uint64_t generation = 0; // the sensor counts up each time a new fault appears
+    };
+
     // Optional: per-packet diagnostics written to packetstateNNNN.tsv.
     class PacketDiagnostics
     {
@@ -91,6 +99,9 @@ namespace dlidar
         // Lens dirtiness in percent, if the sensor reports it (cached, non-blocking).
         virtual std::optional<float> LensDirtiness() { return std::nullopt; }
         virtual PacketDiagnostics *Diagnostics() { return nullptr; }
+        // The sensor's own health report, if it gives one (cached, non-blocking;
+        // still readable after a failed Prepare).
+        virtual std::optional<SensorHealth> Health() { return std::nullopt; }
 
         virtual void Stop() = 0;
     };

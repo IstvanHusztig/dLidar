@@ -235,11 +235,13 @@ void TestSensorThrows()
 // Records Script(), then `tail` (packets without points), each taking 1 ms of
 // host time, against a 100 ms watchdog. The watchdog stops the capture: what
 // was captured is written, the files are closed, the state is Error.
-void CheckWatchdog(const std::function<void(FakeSensor &)> &tail)
+void CheckWatchdog(const std::function<void(FakeSensor &)> &tail, std::optional<SensorHealth> health = std::nullopt)
 {
     FakeSensor sensor;
     Script(sensor);
     tail(sensor);
+    sensor.health = health;
+    const std::string fault = health ? " The sensor reports: " + health->text : std::string();
     sensor.on_poll = [](int n) {
         if (n >= 240)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -253,7 +255,7 @@ void CheckWatchdog(const std::function<void(FakeSensor &)> &tail)
     std::vector<std::string> e = events.Events();
     CHECK(std::count(e.begin(), e.end(),
                      "warning:ERROR: no points from the sensor for 0.1 s (power or connection lost, or the sensor "
-                     "restarted); the recording was stopped.") == 1,
+                     "restarted); the recording was stopped." + fault) == 1,
           "warning");
     size_t points = 0, imu = 0;
     for (const SensorChunk &c : storage.chunks)
@@ -268,6 +270,14 @@ void CheckWatchdog(const std::function<void(FakeSensor &)> &tail)
     std::vector<std::string> states = events.States();
     CHECK((states == std::vector<std::string>{"preparing", "recording", "finalizing", "error"}), "states %zu", states.size());
     std::vector<MemoryStorage::EventRow> rows = storage.EventRows();
+    if (health) // the fault at the first check, then the silence naming it
+    {
+        CHECK(rows.size() == 2 && rows[0].warning.kind == WarningKind::SensorFault &&
+                  rows[0].warning.text == "ERROR: the sensor reports a fault: " + health->text,
+              "sensor_fault row first (%zu rows)", rows.size());
+        if (rows.size() == 2)
+            rows.erase(rows.begin());
+    }
     CHECK(rows.size() == 1 && rows[0].warning.kind == WarningKind::SensorSilent && rows[0].t && *rows[0].t > 0 &&
               Level(rows[0].warning.kind) == WarningLevel::Error,
           "sensor_silent row (%zu rows)", rows.size());
@@ -280,6 +290,102 @@ void TestSensorSilent()
         for (int i = 0; i < 2000; i++)
             s.AddNothing();
     });
+}
+
+void TestSensorSilentAfterFault()
+{
+    printf("the silence error names the sensor's own fault\n");
+    CheckWatchdog(
+        [](FakeSensor &s) {
+            for (int i = 0; i < 2000; i++)
+                s.AddNothing();
+        },
+        SensorHealth{true, "Mid-360S state error; fatal 0x0116 abnormal external voltage", 1});
+}
+
+void TestHealthMonitor()
+{
+    printf("health: one warning per new fault, read at most every interval\n");
+    using namespace std::chrono;
+    FakeSensor sensor;
+    RecordingEvents events;
+    HealthMonitor health(milliseconds(1000));
+    steady_clock::time_point t0 = steady_clock::now();
+    sensor.health = SensorHealth{false, "state idle; warning 0x0401 link down, recovered", 0};
+    health.Check(sensor, t0, events); // a warning code only: no fault
+    sensor.health = SensorHealth{true, "A", 1};
+    health.Check(sensor, t0 + milliseconds(500), events); // within the interval: not read
+    health.Check(sensor, t0 + milliseconds(1000), events);
+    sensor.health = SensorHealth{true, "A, hotter", 1};
+    health.Check(sensor, t0 + milliseconds(2000), events); // same generation
+    sensor.health.reset();
+    health.Check(sensor, t0 + milliseconds(3000), events);
+    sensor.health = SensorHealth{false, "cleared", 1};
+    health.Check(sensor, t0 + milliseconds(4000), events);
+    sensor.health = SensorHealth{true, "B", 2};
+    health.Check(sensor, t0 + milliseconds(5000), events);
+    std::vector<std::string> e = events.Events();
+    CHECK((e == std::vector<std::string>{"warning:ERROR: the sensor reports a fault: A",
+                                         "warning:ERROR: the sensor reports a fault: B"}),
+          "%zu warnings", e.size());
+    CHECK(HealthMonitor::FaultText(sensor) == " The sensor reports: B", "fault text");
+    sensor.health = SensorHealth{false, "fine", 2};
+    CHECK(HealthMonitor::FaultText(sensor).empty(), "no fault, no text");
+}
+
+void TestSensorFaultAtStart()
+{
+    printf("a failed start names the sensor's fault; no files\n");
+    FakeSensor sensor;
+    sensor.prepare_ok = false;
+    sensor.health = SensorHealth{true, "Mid-360S state error; fatal 0x0116 abnormal external voltage", 1};
+    MemoryStorage storage;
+    RecordingEvents events;
+    RecordSession session(sensor, storage, events, Config());
+    CHECK(!session.Run(StopToken()), "run reported success");
+    std::vector<std::string> warnings;
+    for (const std::string &e : events.Events())
+        if (e.rfind("warning:", 0) == 0)
+            warnings.push_back(e);
+    CHECK((warnings == std::vector<std::string>{
+                           "warning:ERROR: the sensor reports a fault: Mid-360S state error; fatal 0x0116 abnormal external voltage",
+                           "warning:ERROR: the sensor did not start. The sensor reports: Mid-360S state error; fatal 0x0116 "
+                           "abnormal external voltage"}),
+          "%zu warnings", warnings.size());
+    CHECK(storage.opens == 0 && storage.event_logs == 0 && storage.summaries == 0, "no files");
+    CHECK(events.States().back() == "error", "ends in error");
+}
+
+void TestSensorFaultDuringRecording()
+{
+    printf("a fault during a recording: one warning, a row and a summary; the recording goes on\n");
+    auto run = [](MemoryStorage &storage, RecordingEvents &events, bool fault) {
+        FakeSensor sensor;
+        Script(sensor);
+        if (fault)
+            sensor.on_poll = [&sensor](int n) {
+                if (n == 100)
+                    sensor.health = SensorHealth{true, "state error; error 0x0210 scan module abnormal", 1};
+                if (n == 150)
+                    sensor.health = SensorHealth{true, "state error; error 0x0210 scan module abnormal, 60 C", 1};
+            };
+        SessionConfig config = Config();
+        config.health_check_interval = std::chrono::milliseconds(0);
+        RecordSession session(sensor, storage, events, config);
+        return session.Run(StopToken());
+    };
+    MemoryStorage normal, faulty;
+    RecordingEvents e1, e2;
+    CHECK(run(normal, e1, false) && run(faulty, e2, true), "both runs succeed");
+    std::vector<MemoryStorage::EventRow> rows = faulty.EventRows();
+    CHECK(rows.size() == 1 && rows[0].warning.kind == WarningKind::SensorFault && rows[0].t && *rows[0].t > 0 &&
+              rows[0].warning.text == "ERROR: the sensor reports a fault: state error; error 0x0210 scan module abnormal" &&
+              std::string(LevelName(Level(rows[0].warning.kind))) == "error",
+          "one sensor_fault row with t (%zu rows)", rows.size());
+    CHECK(normal.EventRows().empty(), "no rows without a fault");
+    CHECK(faulty.summaries == 1 && faulty.rows_at_summary == 1, "in the summary");
+    CHECK(SameChunks(normal.chunks, faulty.chunks), "the recording is unchanged");
+    CHECK(e2.States().back() == "idle", "ends idle");
 }
 
 void TestLensMonitor()
@@ -611,6 +717,10 @@ int main()
     TestStorageThrows();
     TestSensorThrows();
     TestSensorSilent();
+    TestSensorSilentAfterFault();
+    TestHealthMonitor();
+    TestSensorFaultAtStart();
+    TestSensorFaultDuringRecording();
     // Reset detection now stops immediately; covered by TestClockFaultPreservesPartialChunk.
     TestLensMonitor();
     TestRecordingIdentity();

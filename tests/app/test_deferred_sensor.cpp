@@ -20,6 +20,8 @@ int main()
             return nullptr; // network address absent at first recording start
         auto s = std::make_unique<FakeSensor>();
         s->prepare_ok = opens != 2; // SDK opens, but the sensor is absent
+        if (opens == 2)
+            s->health = SensorHealth{true, "state error", 1}; // its own report of why
         s->with_diagnostics = true;
         s->AddPoints(1000000000, 1000000000, 1, 10);
         return s;
@@ -45,6 +47,9 @@ int main()
             CHECK(!storage.chunks.empty() && !storage.chunks.back().packet_state_rows.empty(),
                   "final diagnostics must survive sensor Stop");
         }
+        // The failed sensor is gone, its health report stays until the next start.
+        CHECK(attempt == 2 ? sensor.Health() && sensor.Health()->text == "state error" : !sensor.Health(),
+              "health after attempt %d", attempt);
     }
 
     std::atomic<bool> stopped{true};

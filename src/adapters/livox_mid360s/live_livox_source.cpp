@@ -123,6 +123,7 @@ namespace dlidar::livox
         SetLivoxLidarPointCloudCallBack(&LiveLivoxSource::OnPacket, source.get());
         SetLivoxLidarImuDataCallback(&LiveLivoxSource::OnPacket, source.get());
         SetLivoxLidarInfoChangeCallback(&LiveLivoxSource::OnInfoChange, source.get());
+        SetLivoxLidarInfoCallback(&LiveLivoxSource::OnStatus, source.get());
         LivoxLidarSdkStart();
         source->info_.sdk_version = SdkVersion();
         std::cout << "Livox SDK " << source->info_.sdk_version << " started on " << config.host_ip << std::endl;
@@ -193,6 +194,73 @@ namespace dlidar::livox
         }
         p->done = true;
         p->done_cv.notify_all();
+    }
+
+    void LiveLivoxSource::TakeStatus(const LivoxStatus &status)
+    {
+        std::optional<std::string> line = health_.Update(status);
+        if (!line)
+            return;
+        // One write per line: the SDK's thread and the capture thread both log.
+        if (line->rfind("ERROR: ", 0) == 0 || line->rfind("WARNING: ", 0) == 0)
+            std::cerr << *line << std::endl;
+        else
+            std::cout << *line << std::endl;
+    }
+
+    void LiveLivoxSource::OnStatus(uint32_t handle, uint8_t, const char *info, void *client_data)
+    {
+        // On the SDK's thread: nothing may escape.
+        try
+        {
+            auto *self = static_cast<LiveLivoxSource *>(client_data);
+            {
+                std::lock_guard<std::mutex> lock(self->device_mutex_);
+                if (self->found_ && handle != self->handle_)
+                    return; // another Livox device on the network
+            }
+            LivoxStatus status;
+            if (ParseStatusJson(info, status))
+                self->TakeStatus(status);
+        }
+        catch (...)
+        {
+        }
+    }
+
+    void LiveLivoxSource::OnInternalInfo(livox_status status, uint32_t, LivoxLidarDiagInternalInfoResponse *response,
+                                         void *client_data)
+    {
+        auto *p = static_cast<Pending *>(client_data);
+        std::lock_guard<std::mutex> lock(p->mutex);
+        p->status = status;
+        p->ret_code = response ? response->ret_code : 0xff;
+        if (status == kLivoxLidarStatusSuccess && response && response->ret_code == 0)
+        {
+            // The SDK does not pass the answer's length; the walk reads only the
+            // entries the answer declares, within one Ethernet frame.
+            LivoxStatus s;
+            if (ParseInternalInfo(response->data, 1400, response->param_num, s))
+                p->status_info = s;
+        }
+        p->done = true;
+        p->done_cv.notify_all();
+    }
+
+    void LiveLivoxSource::QueryStatusIfNone(uint32_t handle)
+    {
+        if (health_.HasStatus())
+            return;
+        Pending *p = NewPending();
+        if (!Await(p, QueryLivoxLidarInternalInfo(handle, &OnInternalInfo, p), "the status query"))
+            return;
+        std::optional<LivoxStatus> s;
+        {
+            std::lock_guard<std::mutex> lock(p->mutex);
+            s = p->status_info;
+        }
+        if (s)
+            TakeStatus(*s);
     }
 
     LiveLivoxSource::Pending *LiveLivoxSource::NewPending()
@@ -367,6 +435,7 @@ namespace dlidar::livox
                                                     "; set Cartesian high with Livox Viewer 2)"
                                               : std::string())
                           << "." << std::endl;
+                QueryStatusIfNone(handle);
                 return false;
             }
             if (!pool_.Pop(std::chrono::milliseconds(100)))

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application/capture/chunk_assembler.h"
+#include "application/capture/health_monitor.h"
 #include "application/capture/lens_monitor.h"
 #include "application/capture/passage_monitor.h"
 #include "application/capture/recorded_events.h"
@@ -34,6 +35,9 @@ namespace dlidar
         // recording: it lost power or its connection, or it restarted and
         // sends only IMU packets.
         std::chrono::milliseconds sensor_silence_timeout{10000};
+        // How often the sensor's own health report is read (openspec
+        // livox-diagnostics; tests shorten it).
+        std::chrono::milliseconds health_check_interval{1000};
         // The blind-passage detector (openspec blind-passage-warning); it never
         // changes what is recorded.
         PassageSettings passage;
@@ -82,7 +86,12 @@ namespace dlidar
             {
                 sensor_ok = sensor_.Prepare(stop);
                 if (!sensor_ok)
-                    events_.OnWarning({WarningKind::SensorFailed, "ERROR: the sensor did not start."});
+                {
+                    // The sensor's own fault first, then the failure naming it.
+                    HealthMonitor().Report(sensor_.Health(), events_);
+                    events_.OnWarning({WarningKind::SensorFailed,
+                                       "ERROR: the sensor did not start." + HealthMonitor::FaultText(sensor_)});
+                }
                 else if (!stop.StopRequested())
                 {
                     SensorInfo info = sensor_.Info();
@@ -209,6 +218,7 @@ namespace dlidar
         void Capture(const StopToken &stop)
         {
             LensMonitor lens;
+            HealthMonitor health(config_.health_check_interval);
             auto last_points = std::chrono::steady_clock::now();
             while ((config_.target_chunks == 0 || assembler_->ChunksProduced() < config_.target_chunks) &&
                    !stop.StopRequested() && !writer_failed_ && !low_space_)
@@ -235,6 +245,7 @@ namespace dlidar
                 // delivers no packet to stamp (Poll() returns None), and a
                 // replay delivers its log as fast as it can.
                 auto now = std::chrono::steady_clock::now();
+                health.Check(sensor_, now, events_);
                 if (p.kind == PacketKind::Points && sensor_.Points().count > 0)
                     last_points = now;
                 else if (now - last_points >= config_.sensor_silence_timeout)
@@ -242,7 +253,8 @@ namespace dlidar
                     sensor_silent_ = true;
                     std::ostringstream text;
                     text << "ERROR: no points from the sensor for " << config_.sensor_silence_timeout.count() / 1000.0
-                         << " s (power or connection lost, or the sensor restarted); the recording was stopped.";
+                         << " s (power or connection lost, or the sensor restarted); the recording was stopped."
+                         << HealthMonitor::FaultText(sensor_);
                     events_.OnWarning({WarningKind::SensorSilent, text.str()});
                     break;
                 }
