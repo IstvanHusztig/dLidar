@@ -489,6 +489,21 @@ void TestBlindPassage()
     CHECK(SameChunks(a, b), "the detector changes no recorded byte");
     CHECK(!with.chunks.empty() && with.chunks.back().timing_report.find("\"blind_passage\": {\"enabled\": true") != std::string::npos,
           "timing report names the settings");
+
+    // A detector that cannot start ends only the detector, not the recording.
+    MemoryStorage broken;
+    broken.throw_passage_log = true;
+    RecordingEvents ev_broken;
+    DeviceStatus st_broken;
+    run(true, broken, ev_broken, st_broken);
+    std::vector<std::string> be = ev_broken.Events();
+    CHECK(std::find(be.begin(), be.end(), "warning:ERROR: blind passage detector stopped: no passage files") != be.end(),
+          "setup failure reported");
+    CHECK(!st_broken.passage_monitor && be.back() == "state:idle" && broken.Windows().empty(), "recording saved, monitor off");
+    std::vector<SensorChunk> c = broken.chunks;
+    for (SensorChunk &ch : c)
+        ch.timing_report.clear();
+    CHECK(SameChunks(c, b), "same chunks without the detector");
 }
 
 int main()

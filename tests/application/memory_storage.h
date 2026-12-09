@@ -20,6 +20,7 @@ namespace dlidar::test
         int room_for = -1;        // HasRoom false once this many chunks were appended (-1: always room)
         int append_delay_ms = 0;  // a slow disk
         std::string open_location; // Location() after a successful Open (empty: unchanged), like a scan folder
+        bool throw_passage_log = false; // OpenPassageLog throws (the detector's setup fails)
 
         bool Open() override
         {
@@ -57,7 +58,12 @@ namespace dlidar::test
         }
         bool RecoverLeftovers(bool) override { return true; }
         std::string Location() const override { return location_; }
-        std::unique_ptr<PassageLog> OpenPassageLog() override { return std::make_unique<Log>(*this); }
+        std::unique_ptr<PassageLog> OpenPassageLog() override
+        {
+            if (throw_passage_log)
+                throw std::runtime_error("no passage files");
+            return std::make_unique<Log>(*this);
+        }
 
         // The blind-passage log's rows, in order (any thread).
         std::vector<PassageWindowRow> Windows() const

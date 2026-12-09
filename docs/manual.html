@@ -405,7 +405,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <tr><td>Chunking, lens warning</td><td>application</td><td><code>application/capture/chunk_assembler.h</code>, <code>lens_monitor.h</code></td></tr>
     <tr><td>Blind passages: the reading per second, starts and ends</td><td>domain</td><td><code>domain/passage/</code></td></tr>
     <tr><td>Blind passages: the detector's thread during a recording, the warnings</td><td>application</td><td><code>application/capture/passage_monitor.h</code></td></tr>
-    <tr><td>Blind passages: <code>eventsNNNN.tsv</code>, <code>passageNNNN.tsv</code>; reading a LAZ (<code>bin/blind_passage_replay</code>)</td><td>adapter</td><td><code>adapters/storage/passage_log_file.h</code>, <code>laz_reader.cpp</code></td></tr>
+    <tr><td>Blind passages: <code>eventsNNNN.tsv</code>, <code>passageNNNN.tsv</code>; reading a LAZ (<code>bin/blind_passage_replay</code>)</td><td>adapter</td><td><code>adapters/storage/passage_log_file.h</code>, <code>laz_reader.h</code> (in <code>laz_encoder.cpp</code>)</td></tr>
     <tr><td>One recording (loop, writer thread, failures)</td><td>application</td><td><code>application/capture/record_session.h</code></td></tr>
     <tr><td>Start/stop commands, device state</td><td>application</td><td><code>application/device/scanner_controller.h</code></td></tr>
     <tr><td>Sending events to output channels</td><td>application</td><td><code>application/device/event_hub.h</code></td></tr>

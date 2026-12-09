@@ -102,11 +102,7 @@ namespace dlidar
                     else
                     {
                         status_.location = storage_.Location();
-                        passage_log_ = storage_.OpenPassageLog();
-                        passage_ = std::make_unique<PassageMonitor>(
-                            config_.passage, events_, passage_log_.get(),
-                            config_.passage_compute ? config_.passage_compute : PassageMonitor::Compute(ComputePassageReading));
-                        status_.passage_monitor = passage_->Active();
+                        StartPassage();
                         writer = std::thread([this] { WriterLoop(); });
                         recorded = true;
                         Publish(DeviceState::Recording);
@@ -241,6 +237,26 @@ namespace dlidar
                     events_.OnWarning({WarningKind::SensorSilent, text.str()});
                     break;
                 }
+            }
+        }
+
+        // The detector's files and thread. A failure here ends only the detector.
+        void StartPassage()
+        {
+            try
+            {
+                passage_log_ = storage_.OpenPassageLog();
+                passage_ = std::make_unique<PassageMonitor>(
+                    config_.passage, events_, passage_log_.get(),
+                    config_.passage_compute ? config_.passage_compute : PassageMonitor::Compute(ComputePassageReading));
+                status_.passage_monitor = passage_->Active();
+            }
+            catch (const std::exception &e)
+            {
+                passage_.reset();
+                passage_log_.reset();
+                status_.passage_monitor = false;
+                events_.OnWarning({WarningKind::BlindPassageFailed, std::string("ERROR: blind passage detector stopped: ") + e.what()});
             }
         }
 

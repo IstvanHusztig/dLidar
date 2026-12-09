@@ -25,7 +25,7 @@
 - [x] 4.2 Never drop the two kinds: `Mailbox` and the per-client queues keep `blind_passage` / `blind_passage_end` when they drop events. Verify: `test_mailbox` and `test_phone_server` fill the queues past their limits, and both warnings still arrive in order, with `dropped` counting only other events.
 - [x] 4.3 `PhoneServer`: tracks the open stretch, keeps blind-passage kinds out of `warnings`, and clears it on a new recording. Verify: `test_phone_server` covers start → `status.get` shows it, end → `null`, and 20 blind warnings never push out a `storage_failed`.
 
-- [ ] 4.4 Send the app agent the contract: the kinds, `passage`, `status.get` `blind_passage`, how a missed event is recovered (`status.get` after a reconnect or `dropped`), the test recipe `on = 1000000000` / `off = 2000000000`, and the commit. Verify: the message is sent once `docs/phone-protocol.md` is final, and the app agent's questions are answered.
+- [x] 4.4 Send the app agent the contract: the kinds, `passage`, `status.get` `blind_passage`, how a missed event is recovered (`status.get` after a reconnect or `dropped`), the test recipe `on = 1000000000` / `off = 2000000000`, and the commit. Verify: the message is sent once `docs/phone-protocol.md` is final, and the app agent's questions are answered.
 - [x] 4.5 End to end on the dev board: with the test recipe in `dlidar.toml` and the phone connected over Bluetooth, start a recording. Verify: the phone (or `tools/phone_client.py` over the socket) receives `blind_passage` about `persist` s after the start and within 1 s of `decided_t`, then `blind_passage_end` with `recording_end` at the stop.
 
 ## 5. Settings and tools

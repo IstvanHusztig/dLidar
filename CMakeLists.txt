@@ -99,7 +99,6 @@ target_link_libraries(dlidar_journal PUBLIC dlidar_core PRIVATE PkgConfig::SYSTE
 add_library(dlidar_storage STATIC
     src/adapters/storage/file_scan_store.cpp
     src/adapters/storage/laz_encoder.cpp
-    src/adapters/storage/laz_reader.cpp
     src/adapters/storage/recovery.cpp)
 set_target_properties(dlidar_storage PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib)
 target_include_directories(dlidar_storage PUBLIC ${PROJECT_SOURCE_DIR}/3rd/include ${PROJECT_SOURCE_DIR}/3rd)
@@ -162,13 +161,13 @@ set_target_properties(test_sdk_conversion PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${
 target_link_libraries(test_sdk_conversion dlidar_l2)
 add_test(NAME sdk_conversion COMMAND test_sdk_conversion)
 
-# Replays a recording's packetsNNNN.bin through the IMU timestamping.
 # The blind-passage detector over a recorded LAZ (openspec blind-passage-warning):
 # dMapper reference comparison and the cost on the Pi.
 add_executable(blind_passage_replay tools/blind_passage_replay.cpp)
 target_compile_options(blind_passage_replay PRIVATE -O2)
 target_link_libraries(blind_passage_replay dlidar_app dlidar_storage)
 
+# Replays a recording's packetsNNNN.bin through the IMU timestamping.
 add_executable(replay_packets tools/replay_packets.cpp)
 target_compile_options(replay_packets PRIVATE -O2)
 target_link_libraries(replay_packets dlidar_core)
