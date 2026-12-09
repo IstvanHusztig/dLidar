@@ -152,6 +152,25 @@ void TestDescribe()
     CHECK(WorkStateName(2) == "idle" && WorkStateName(4) == "error" && WorkStateName(7) == "state 7", "states");
 }
 
+void TestFreshness()
+{
+    printf("state, freshness: no status for 5 s means unknown\n");
+    using namespace std::chrono;
+    LivoxHealthTracker t;
+    LivoxStatus s;
+    CHECK(ParseStatusJson(StatusJson(1, 4000, kNoHms).c_str(), s), "sampling");
+    steady_clock::time_point t0 = steady_clock::now();
+    t.Update(s, t0);
+    std::optional<SensorHealth> h = t.Health(t0 + seconds(5));
+    CHECK(h && h->state == "sampling" && !h->fault, "state named");
+    CHECK(t.WorkState(t0 + seconds(5)) == 1u, "work state 1");
+    CHECK(!t.Health(t0 + seconds(6)) && !t.WorkState(t0 + seconds(6)) && t.HasStatus(), "stale: unknown");
+    CHECK(ParseStatusJson(StatusJson(2, 4000, kNoHms).c_str(), s), "idle");
+    t.Update(s, t0 + seconds(7));
+    h = t.Health(t0 + seconds(7));
+    CHECK(h && h->state == "idle", "fresh again, idle");
+}
+
 void TestTracker()
 {
     printf("journal lines and health generations\n");
@@ -277,6 +296,7 @@ void TestTracker()
 
 int main()
 {
+    TestFreshness();
     TestParse();
     TestInternalInfo();
     TestDescribe();

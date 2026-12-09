@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/ports/lidar_sensor.h"
 #include "domain/passage/passage_tracker.h"
 #include "domain/timing/time_alignment.h"
 
@@ -144,8 +145,18 @@ namespace dlidar
         ImuTimeline::Clocks clocks;
     };
 
+    // The sensor as the user should see it (openspec scanner-recovery):
+    // connected (it reports its health) or not, and why not.
+    struct SensorStatus
+    {
+        bool connected = false;
+        std::string cause;                  // not connected: why, if known
+        std::optional<SensorHealth> health; // connected: its report
+    };
+
     // Output channel of the device (console, later LEDs, a phone over
-    // Bluetooth). Called from the recording's threads (capture and writer);
+    // Bluetooth). Called from the recording's threads (capture and writer)
+    // and, for OnSensor, from the controller's worker between recordings;
     // see EventHub for isolation.
     class DeviceEvents
     {
@@ -155,5 +166,6 @@ namespace dlidar
         virtual void OnWarning(const DeviceWarning &) {}
         virtual void OnProgress(const DeviceStatus &) {} // once per written chunk
         virtual void OnSummary(const RecordingSummary &) {}
+        virtual void OnSensor(const SensorStatus &) {}   // each change of the sensor's state
     };
 }

@@ -8,7 +8,7 @@ namespace dlidar::phone
 {
     namespace
     {
-        const std::vector<std::string> kEvents{"state", "warning", "progress", "summary"};
+        const std::vector<std::string> kEvents{"state", "warning", "progress", "summary", "sensor"};
 
         // A network name for a log line: control characters become '?', so a
         // name cannot start a fake journal line.
@@ -36,7 +36,7 @@ namespace dlidar::phone
             v.status = last_status_;
             v.free_bytes = api_.Status().free_bytes;
             v.blind_passage = open_passage_;
-            return EncodeStatus(r.id, v, std::vector<DeviceWarning>(warnings_.begin(), warnings_.end()), summary_);
+            return EncodeStatus(r.id, v, std::vector<DeviceWarning>(warnings_.begin(), warnings_.end()), summary_, sensor_);
         });
         AddCommand("info.get", {}, [this](Connection &, const Request &r) { return EncodeInfo(r.id, api_.Info()); });
         AddCommand("recording.start", {}, [this](Connection &c, const Request &r) { return RecordingCommand(c, r, true); });
@@ -357,6 +357,9 @@ namespace dlidar::phone
             case Mailbox::Event::Summary:
                 summary_ = e.summary;
                 break;
+            case Mailbox::Event::Sensor:
+                sensor_ = e.sensor;
+                break;
             }
             for (auto &kv : clients_)
                 Deliver(*kv.first, kv.second, e);
@@ -419,6 +422,18 @@ namespace dlidar::phone
             else
                 SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeSummaryEvent(seq, d, e.summary); });
             return;
+        case Mailbox::Event::Sensor:
+            // Like a state: a backlogged client gets the latest one later.
+            if (backlogged)
+            {
+                if (cl.held_sensor)
+                    cl.dropped++;
+                cl.held_sensor = e.sensor;
+                return;
+            }
+            SendHeld(c, cl);
+            SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeSensorEvent(seq, d, e.sensor); });
+            return;
         }
     }
 
@@ -441,6 +456,12 @@ namespace dlidar::phone
             DeviceStatus s = *cl.held_state;
             cl.held_state.reset();
             SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeStateEvent(seq, d, s); });
+        }
+        if (cl.held_sensor)
+        {
+            SensorStatus s = *cl.held_sensor;
+            cl.held_sensor.reset();
+            SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeSensorEvent(seq, d, s); });
         }
         // Held blind-passage warnings all go, in order, even past the backlog
         // limit: a few short lines that must arrive.

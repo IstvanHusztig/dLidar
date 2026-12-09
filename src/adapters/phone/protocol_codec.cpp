@@ -80,6 +80,21 @@ namespace dlidar::phone
             return j;
         }
 
+        // {"connected", "state", "fault", "warning", "text", "cause"}: state
+        // and text null while unknown, cause null while connected.
+        Json SensorFields(const SensorStatus &s)
+        {
+            Json j;
+            j["connected"] = s.connected;
+            const SensorHealth *h = s.health ? &*s.health : nullptr;
+            j["state"] = h && !h->state.empty() ? Json(h->state) : Json(nullptr);
+            j["fault"] = h && h->fault;
+            j["warning"] = h && h->warning;
+            j["text"] = h ? Json(Clip(h->text, 1024)) : Json(nullptr);
+            j["cause"] = s.connected || s.cause.empty() ? Json(nullptr) : Json(Clip(s.cause, 1024));
+            return j;
+        }
+
         Json SummaryFields(const RecordingSummary &r)
         {
             Json j;
@@ -216,7 +231,7 @@ namespace dlidar::phone
     }
 
     std::string EncodeStatus(int64_t id, const StatusView &status, const std::vector<DeviceWarning> &warnings,
-                             const std::optional<RecordingSummary> &summary)
+                             const std::optional<RecordingSummary> &summary, const std::optional<SensorStatus> &sensor)
     {
         Json r = StatusFields(status.status);
         r["free_bytes"] = status.free_bytes ? Json(*status.free_bytes) : Json(nullptr);
@@ -227,6 +242,7 @@ namespace dlidar::phone
         r["rec_t"] = status.status.rec_t ? Json(*status.status.rec_t) : Json(nullptr);
         r["blind_passage"] = status.blind_passage ? PassageFields(*status.blind_passage) : Json(nullptr);
         r["blind_passage_monitor"] = status.status.passage_monitor;
+        r["sensor"] = sensor ? SensorFields(*sensor) : Json(nullptr);
         return Line(Response(id, std::move(r)));
     }
 
@@ -285,6 +301,13 @@ namespace dlidar::phone
     {
         Json j = Event("summary", seq, dropped);
         j["data"] = SummaryFields(summary);
+        return Line(j);
+    }
+
+    std::string EncodeSensorEvent(uint64_t seq, uint64_t dropped, const SensorStatus &sensor)
+    {
+        Json j = Event("sensor", seq, dropped);
+        j["data"] = SensorFields(sensor);
         return Line(j);
     }
 

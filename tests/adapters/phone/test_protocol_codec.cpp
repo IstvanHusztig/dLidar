@@ -244,6 +244,21 @@ void TestEvents()
     j = Check(EncodeSummaryEvent(4, 0, s), "summary");
     CHECK(j["event"] == "summary" && j["data"]["imu_mode"] == "sensor", "summary");
 
+    SensorStatus sensor;
+    sensor.connected = true;
+    sensor.health = SensorHealth{true, "Mid-360S state error, ...", 2, "error", true, 1};
+    j = Check(EncodeSensorEvent(9, 0, sensor), "sensor");
+    CHECK(j["event"] == "sensor" && j["data"]["connected"] == true && j["data"]["state"] == "error" &&
+              j["data"]["fault"] == true && j["data"]["warning"] == true && j["data"]["text"] == "Mid-360S state error, ..." &&
+              j["data"]["cause"].is_null(),
+          "sensor: %s", j.dump().c_str());
+    sensor = SensorStatus();
+    sensor.cause = "the sensor sends no status.";
+    j = Check(EncodeSensorEvent(10, 0, sensor), "sensor gone");
+    CHECK(j["data"]["connected"] == false && j["data"]["state"].is_null() && j["data"]["text"].is_null() &&
+              j["data"]["fault"] == false && j["data"]["cause"] == "the sensor sends no status.",
+          "sensor gone: %s", j.dump().c_str());
+
     j = Check(EncodeResultEvent(5, 0, 12, R"({"connected":true})"), "result ok");
     CHECK(j["event"] == "result" && j["op"] == 12 && j["ok"] == true && j["result"]["connected"] == true, "result ok");
     j = Check(EncodeResultEvent(6, 1, 13, "wrong_password", "the password was rejected"), "result error");

@@ -137,6 +137,8 @@ namespace dlidar
         uint64_t accepted_ = 0;  // starts accepted
         uint64_t finished_ = 0;  // recordings whose final state was delivered
         std::atomic<bool> stop_{false};
+        bool sensor_published_ = false; // last_sensor_ was sent
+        SensorStatus last_sensor_;
         std::thread worker_;     // last: started once the members above exist
 
         void WorkerLoop()
@@ -144,7 +146,15 @@ namespace dlidar
             std::unique_lock<std::mutex> lock(mutex_);
             while (true)
             {
-                cv_.wait(lock, [&] { return start_pending_ || shutdown_; });
+                // Between recordings the sensor is watched once a second, so
+                // its state changes reach the channels (openspec scanner-recovery).
+                if (!cv_.wait_for(lock, std::chrono::seconds(1), [&] { return start_pending_ || shutdown_; }))
+                {
+                    lock.unlock();
+                    WatchSensor();
+                    lock.lock();
+                    continue;
+                }
                 if (shutdown_)
                     return;
                 start_pending_ = false;
@@ -235,6 +245,36 @@ namespace dlidar
                 status_ = s;
             }
             Forward([&] { events_.OnProgress(s); });
+        }
+        void OnSensor(const SensorStatus &s) override
+        {
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                sensor_published_ = true;
+                last_sensor_ = s;
+            }
+            Forward([&] { events_.OnSensor(s); });
+        }
+        // The worker, between recordings: the sensor keeps (or tries) its
+        // connection, and a change of what the user sees goes out.
+        void WatchSensor()
+        {
+            try
+            {
+                sensor_.Watch();
+                bool known = false;
+                SensorStatus s = SensorStatusOf(sensor_, &known);
+                bool changed;
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    changed = known && (!sensor_published_ || !SameSensorStatus(s, last_sensor_));
+                }
+                if (changed)
+                    OnSensor(s);
+            }
+            catch (...)
+            {
+            }
         }
         void OnSummary(const RecordingSummary &r) override
         {

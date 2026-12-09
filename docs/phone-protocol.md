@@ -24,7 +24,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 **Response:** exactly one per request, with the same `id`. `ok:true` always has a `result` object (possibly empty).
 
 ```
-← {"id":7,"ok":true,"result":{"state":"idle","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/","free_bytes":61203456000,"warnings":[],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false}}
+← {"id":7,"ok":true,"result":{"state":"idle","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/","free_bytes":61203456000,"warnings":[],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; no fault codes","cause":null}}}
 ← {"id":8,"ok":false,"error":{"code":"unknown_command","message":"unknown command \"reboot\""}}
 ```
 
@@ -48,14 +48,14 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 → {"v":1,"id":6,"cmd":"hello"}
 ← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":4,"protocol":1}}
 ← {"id":null,"ok":false,"error":{"code":"bad_request","message":"not valid JSON"}}
-← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary","sensor"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ## Events and gaps
 
 - Nothing is sent when a connection opens; the first event is `seq:1`, sent at the next change. **Call `status.get` after every (re)connect.**
 - Over BLE a connection opens when the client turns on TX notifications; events before that are neither sent nor counted.
-- `seq` never jumps: events that are left out get no `seq`. `dropped` on the next event is the loss signal; then call `status.get`. dLidar always keeps a client's latest state and latest progress, so the next events after a gap are current.
+- `seq` never jumps: events that are left out get no `seq`. `dropped` on the next event is the loss signal; then call `status.get`. dLidar always keeps a client's latest state, latest progress and latest sensor status, so the next events after a gap are current.
 - `progress` comes at most once per second. The last `progress` of a recording comes before the `finalizing` state; none comes after it. The recording's totals (its last, partial chunk included) are in the final `idle` or `error` state.
 
 ## Errors
@@ -90,7 +90,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 
 ```
 → {"v":1,"id":1,"cmd":"hello"}
-← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary","sensor"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ### `status.get`
@@ -107,12 +107,13 @@ Optional; a client is never required to send it first. Lists the server's comman
 | `rec_t` | the recording time (s, the clock of the LAZ point times: 0 at the recording's first point) of the newest point written in the current or last recording, or `null` before it has points |
 | `blind_passage` | the open blind passage of the current recording: the `passage` object of its `blind_passage` warning (see "Blind passages"), or `null` |
 | `blind_passage_monitor` | `true` while the scanner can report blind passages (the detector is on with its thresholds set, and has not failed during the current recording), otherwise `false`. A scanner without the field (before recording format 5) cannot report them. |
+| `sensor` | the sensor's latest status, as in the `sensor` event, or `null` before the first one (and from a scanner without the field). |
 
 The state is never older than a `state` event the client already received.
 
 ```
 → {"v":1,"id":2,"cmd":"status.get"}
-← {"id":2,"ok":true,"result":{"state":"error","chunks":0,"points":0,"last_ok":false,"location":"/home/pi/PointCloudDump/","free_bytes":null,"warnings":[{"kind":"sensor_failed","text":"The sensor did not start."}],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false}}
+← {"id":2,"ok":true,"result":{"state":"error","chunks":0,"points":0,"last_ok":false,"location":"/home/pi/PointCloudDump/","free_bytes":null,"warnings":[{"kind":"sensor_failed","text":"The sensor did not start."}],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"cause":"this computer has no address 192.168.1.50 on the sensor's network: is the sensor's Ethernet cable plugged in?"}}}
 ```
 
 ### `info.get`
@@ -351,6 +352,7 @@ Levels: `error` for `storage_failed`, `sensor_failed`, `sensor_silent`, `recordi
 | `state` | each state change: `state`, `chunks`, `points`, `last_ok`, `location` |
 | `warning` | `kind` and `text`: show the text as it is, it is complete and readable; `blind_passage` and `blind_passage_end` also carry `passage` |
 | `progress` | `chunks`, `points` and `rec_t` (as in `status.get`), at most once per second |
+| `sensor` | the sensor's status changed (see below): `connected`, `state`, `fault`, `warning`, `text`, `cause` |
 | `summary` | at the end of a recording: `imu_mode` (`sensor` = IMU times from the sensor's clock, the normal case; `host_aligned` = rebuilt from arrival times, a fallback; `auto` = too short to decide), `decision` (a readable reason, show as it is), `imu_in`, `imu_out`, `lost_samples` |
 
 Warning kinds: `lens_dirty`, `storage_failed`, `storage_slow`, `storage_low_space`, `sensor_failed`, `sensor_silent`, `recording_failed`, `blind_passage`, `blind_passage_end`, `sensor_fault`, `sensor_warning`. Warnings report events, not conditions: there is no "cleared" event, except that `blind_passage_end` ends what `blind_passage` started (see "Blind passages"). A client must accept kinds it does not know (new ones may be added within protocol 1).
@@ -360,6 +362,26 @@ Warning kinds: `lens_dirty`, `storage_failed`, `storage_slow`, `storage_low_spac
 `sensor_warning` (openspec `livox-diagnostics`): the sensor reports a warning of its own, sent once per recording for each warning code it newly reports (Mid-360S examples: `0x0104` window dirty, `0x0102`/`0x0103`/`0x0201` temperature, the time-sync codes; not `0x0401` "link was down, now recovered", which the sensor keeps from every power-up). It is not sent with a `sensor_fault` for the same report, whose text already holds every code. Text: `WARNING: the sensor reports: Mid-360S state sampling, core 41.20 C; warning 0x0104 window dirty, point cloud less reliable: clean the window`. Level `warning`; like other warnings it may be left out when a client falls behind (`dropped`), and it stays in `status.get`'s `warnings` and the scan's events.
 
 `sensor_failed` names the cause when the sensor gives one: `ERROR: the sensor did not start: ` followed by it, for example `this computer has no address 192.168.1.5 on the sensor's network: is the sensor's Ethernet cable plugged in?`, `no Mid-360S found within 10 s; check its power, the network and that this computer has 192.168.1.5.` or `the Mid-360S sent no packet for 10 s.`; without one it is `ERROR: the sensor did not start.`
+
+### Sensor status
+
+The `sensor` event (openspec `scanner-recovery`) says what the sensor itself is doing, which the device's `state` does not: the device can be `idle` while the sensor is unplugged or in error. The scanner watches the sensor between recordings too (about once a second) and sends the event whenever something a user would see changes: connected or not, the cause, the sensor's state, `fault` or `warning`, or a new fault or warning code (not the temperature alone). The latest is also `status.get`'s `sensor`; a client that fell behind gets the latest when it reads again.
+
+| Field | Meaning |
+|---|---|
+| `connected` | the scanner gets the sensor's status reports. `false`: unplugged, powered off, or not reachable; then `cause` says why. A sensor that reports no status of its own (the Unitree L2) is never sent. |
+| `state` | the sensor's own work state, or `null` when unknown. Mid-360S: `idle` (not spinning, the normal state between recordings), `motor start-up`, `ready`, `sampling` (measuring: during a recording), `self-check`, `error`, `upgrade`; other values may come (`state 7`). |
+| `fault` | the sensor reports a fault (an error or fatal code, or its error state): it will not record properly. The text says which and what to do. |
+| `warning` | the sensor reports a warning code worth showing (as `sensor_warning`). |
+| `text` | the whole status in one readable line, show as it is: `Mid-360S state error, core 55.86 C; fatal 0x0116 abnormal external voltage: check the external voltage (battery, cable); …`, or `null` when not connected. |
+| `cause` | when not connected, why, show as it is: `this computer has no address 192.168.1.50 on the sensor's network: is the sensor's Ethernet cable plugged in?` or `the sensor sends no status: check its power and its Ethernet cable.`; otherwise `null`. |
+
+A Mid-360S found sampling while no recording runs (a stop whose idle command was lost, or its own power-up default) is set back to idle within about 3 s; its `state` then goes `sampling` → `idle`.
+
+```
+← {"event":"sensor","seq":9,"data":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"cause":"the sensor sends no status: check its power and its Ethernet cable."}}
+← {"event":"sensor","seq":10,"data":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; warning 0x0401 communication link was down, now recovered: check the communication link","cause":null}}
+```
 
 ### Blind passages
 

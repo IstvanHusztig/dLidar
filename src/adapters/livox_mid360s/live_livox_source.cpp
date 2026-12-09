@@ -79,9 +79,17 @@ namespace dlidar::livox
         // Prints `text` (a sentence) as today and returns it for "the sensor
         // did not start: ...", with a leading common word in lower case (never
         // a name such as Livox).
+        // Printed once while it repeats (the service retries a failed open).
         std::string Reason(const std::string &text)
         {
-            std::cerr << text << std::endl;
+            static std::mutex mutex;
+            static std::string last;
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                if (text != last)
+                    std::cerr << text << std::endl;
+                last = text;
+            }
             std::string r = text;
             for (const char *word : {"The ", "This ", "No ", "Cannot "})
                 if (r.compare(0, strlen(word), word) == 0)
@@ -373,6 +381,8 @@ namespace dlidar::livox
     {
         using Clock = std::chrono::steady_clock;
         stopped_ = false;
+        active_ = true;
+        busy_watches_ = 0;
         start_failure_.clear();
         pool_.SetAccepting(true);
         // 1. The sensor announces itself (once; later recordings reuse it).
@@ -505,6 +515,7 @@ namespace dlidar::livox
     {
         // Packets from now on are dropped until the next Prepare.
         pool_.SetAccepting(false);
+        active_ = false;
         if (stopped_)
             return;
         stopped_ = true;
@@ -517,6 +528,33 @@ namespace dlidar::livox
         }
         // The Mid-360S has no sleep mode (0x03, HAP only); IDLE (0x02, the
         // SDK's kLivoxLidarWakeUp) stops sampling until the next Prepare.
+        Pending *p = NewPending();
+        Await(p, SetLivoxLidarWorkMode(handle, kMid360Idle, &OnControl, p), "work mode idle");
+    }
+
+    void LiveLivoxSource::Watch()
+    {
+        if (active_)
+            return;
+        std::optional<uint32_t> state = health_.WorkState();
+        // 1 sampling, 6 motor start-up (the Mid-360 protocol's work states).
+        if (!state || (*state != 1 && *state != 6))
+        {
+            busy_watches_ = 0;
+            return;
+        }
+        if (++busy_watches_ < kKeepIdleAfter)
+            return;
+        busy_watches_ = 0;
+        uint32_t handle;
+        {
+            std::lock_guard<std::mutex> lock(device_mutex_);
+            if (!found_)
+                return;
+            handle = handle_;
+        }
+        std::cerr << "WARNING: the Mid-360S was " << WorkStateName(*state)
+                  << " while no recording runs; setting it to idle." << std::endl;
         Pending *p = NewPending();
         Await(p, SetLivoxLidarWorkMode(handle, kMid360Idle, &OnControl, p), "work mode idle");
     }

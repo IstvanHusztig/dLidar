@@ -333,6 +333,30 @@ void TestHealthMonitor()
     CHECK(HealthMonitor::FaultText(sensor).empty(), "no fault, no text");
 }
 
+void TestSensorStatusPublished()
+{
+    printf("sensor status: published on a change the user sees, not on the temperature\n");
+    using namespace std::chrono;
+    FakeSensor sensor;
+    RecordingEvents events;
+    HealthMonitor health(milliseconds(1000));
+    steady_clock::time_point t0 = steady_clock::now();
+    health.Check(sensor, t0, events); // says nothing: nothing to show
+    sensor.health = SensorHealth{false, "idle, core 40.00 C", 0, "idle"};
+    health.Check(sensor, t0 + seconds(1), events);
+    sensor.health = SensorHealth{false, "idle, core 41.00 C", 0, "idle"};
+    health.Check(sensor, t0 + seconds(2), events); // the temperature only
+    sensor.health = SensorHealth{false, "sampling", 0, "sampling"};
+    health.Check(sensor, t0 + seconds(3), events);
+    sensor.health.reset();
+    sensor.start_failure = "the sensor sends no status.";
+    health.Check(sensor, t0 + seconds(4), events);
+    std::vector<std::string> s = events.Sensors();
+    CHECK((s == std::vector<std::string>{"idle", "sampling", "-the sensor sends no status."}), "%zu statuses: %s", s.size(),
+          s.empty() ? "" : s.back().c_str());
+    CHECK(events.Events().empty(), "no warning");
+}
+
 void TestHealthMonitorWarnings()
 {
     printf("health: one warning per new sensor warning; a fault wins\n");
@@ -826,6 +850,7 @@ int main()
     TestSensorSilent();
     TestSensorSilentAfterFault();
     TestHealthMonitor();
+    TestSensorStatusPublished();
     TestSensorFaultAtStart();
     TestHealthMonitorWarnings();
     TestStartFailureReason();

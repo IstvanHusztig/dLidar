@@ -59,6 +59,12 @@ namespace dlidar::livox
         // The sensor's latest status push (openspec livox-diagnostics).
         std::optional<SensorHealth> Health() override { return health_.Health(); }
         std::string StartFailure() override { return start_failure_; }
+        // Between recordings (openspec scanner-recovery): a Mid-360S found
+        // sampling or starting its motor for kKeepIdleAfter is set to idle again
+        // (a stop whose idle command was lost, e.g. with the cable out, or the
+        // sensor's own power-up default). At most once per kKeepIdleAfter.
+        void Watch() override;
+        static constexpr int kKeepIdleAfter = 3; // calls of Watch(), about seconds
 
     private:
         explicit LiveLivoxSource(const LiveLivoxConfig &config) : config_(config) {}
@@ -88,6 +94,8 @@ namespace dlidar::livox
         std::string sn_, found_ip_;
         std::vector<std::unique_ptr<Pending>> pending_;
         bool stopped_ = false;
+        bool active_ = false; // between Prepare and Stop: a recording owns the sensor
+        int busy_watches_ = 0; // Watch() calls in a row that saw it sampling
         LivoxHealthTracker health_;
         std::string start_failure_; // why the last Prepare failed
 

@@ -3,6 +3,7 @@
 #include "application/ports/lidar_sensor.h"
 
 #include <array>
+#include <chrono>
 #include <mutex>
 #include <optional>
 #include <stddef.h>
@@ -62,13 +63,22 @@ namespace dlidar::livox
         // the error state; `generation` counts new ones up) and `warning` (a
         // warning code other than the journal-only 0x0401;
         // `warning_generation` counts new ones up).
-        std::optional<std::string> Update(const LivoxStatus &status);
-        std::optional<SensorHealth> Health() const; // none before the first status
+        // `now`: when it arrived (host steady clock).
+        std::optional<std::string> Update(const LivoxStatus &status,
+                                          std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+        // None before the first status and once none has come for kStale
+        // (cable out, power off): the sensor's state is unknown then.
+        std::optional<SensorHealth> Health(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
+        // The work state of a status not older than kStale.
+        std::optional<uint32_t> WorkState(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
         bool HasStatus() const;
+
+        static constexpr std::chrono::seconds kStale{5};
 
     private:
         mutable std::mutex mutex_;
         bool has_ = false;
+        std::chrono::steady_clock::time_point at_{};
         LivoxStatus status_;
         std::vector<uint32_t> codes_; // non-zero, sorted
         SensorHealth health_;

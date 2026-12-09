@@ -14,7 +14,8 @@ namespace dlidar::phone
     // Device events on their way from the hub's thread to the phone loop
     // (design D5). Pushing never blocks for long: the queue is bounded and a
     // progress replaces a progress at its end. On overflow the oldest event is
-    // dropped and counted, but never the latest state or a blind-passage warning. `wake` runs (on the
+    // dropped and counted, but never the latest state, the latest sensor status
+    // or a kept warning (KeepWarning). `wake` runs (on the
     // pushing thread, under the lock) when the first event of a batch
     // arrives; the loop then takes the whole batch.
     class Mailbox
@@ -29,11 +30,13 @@ namespace dlidar::phone
                 State,
                 Progress,
                 Warning,
-                Summary
+                Summary,
+                Sensor
             } kind;
             DeviceStatus status; // State, Progress
             DeviceWarning warning{};
             RecordingSummary summary;
+            SensorStatus sensor{}; // Sensor
         };
 
         explicit Mailbox(std::function<void()> wake) : wake_(std::move(wake)) {}
@@ -92,20 +95,24 @@ namespace dlidar::phone
         bool wake_pending_ = false;
         bool closed_ = false;
 
-        // The oldest event that may go: never the latest state, never a
-        // blind-passage or sensor-fault warning (a few per minute; KeepWarning).
+        // The oldest event that may go: never the latest state or sensor
+        // status, never a blind-passage or sensor-fault warning (a few per
+        // minute; KeepWarning).
+        size_t Last(Event::Kind kind) const
+        {
+            for (size_t i = events_.size(); i-- > 0;)
+                if (events_[i].kind == kind)
+                    return i;
+            return events_.size();
+        }
+
         void DropOldest()
         {
-            size_t last_state = events_.size();
-            for (size_t i = events_.size(); i-- > 0;)
-                if (events_[i].kind == Event::State)
-                {
-                    last_state = i;
-                    break;
-                }
+            size_t last_state = Last(Event::State), last_sensor = Last(Event::Sensor);
             for (size_t i = 0; i < events_.size(); i++)
             {
-                if (i == last_state || (events_[i].kind == Event::Warning && KeepWarning(events_[i].warning.kind)))
+                if (i == last_state || i == last_sensor ||
+                    (events_[i].kind == Event::Warning && KeepWarning(events_[i].warning.kind)))
                     continue;
                 events_.erase(events_.begin() + i);
                 dropped_++;
@@ -132,6 +139,11 @@ namespace dlidar::phone
         void OnSummary(const RecordingSummary &r) override
         {
             Mailbox::Event e{Mailbox::Event::Summary, {}, {}, r};
+            mailbox_->Push(std::move(e));
+        }
+        void OnSensor(const SensorStatus &s) override
+        {
+            Mailbox::Event e{Mailbox::Event::Sensor, {}, {}, {}, s};
             mailbox_->Push(std::move(e));
         }
 

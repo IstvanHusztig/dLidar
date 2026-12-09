@@ -422,9 +422,10 @@ namespace dlidar::livox
         return text;
     }
 
-    std::optional<std::string> LivoxHealthTracker::Update(const LivoxStatus &status)
+    std::optional<std::string> LivoxHealthTracker::Update(const LivoxStatus &status, std::chrono::steady_clock::time_point now)
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        at_ = now;
         LivoxStatus next = status_;
         if (status.work_state)
             next.work_state = status.work_state;
@@ -465,6 +466,7 @@ namespace dlidar::livox
         codes_ = codes;
         health_.fault = Fault(next);
         health_.text = DescribeStatus(next);
+        health_.state = next.work_state ? WorkStateName(*next.work_state) : std::string();
         if (!changed)
             return std::nullopt;
         // The prefix: error/fatal codes and the error state always; a warning
@@ -478,12 +480,20 @@ namespace dlidar::livox
         return std::string(level >= 3 ? "ERROR: " : level == 2 ? "WARNING: " : "") + health_.text;
     }
 
-    std::optional<SensorHealth> LivoxHealthTracker::Health() const
+    std::optional<SensorHealth> LivoxHealthTracker::Health(std::chrono::steady_clock::time_point now) const
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!has_)
+        if (!has_ || now - at_ > kStale)
             return std::nullopt;
         return health_;
+    }
+
+    std::optional<uint32_t> LivoxHealthTracker::WorkState(std::chrono::steady_clock::time_point now) const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!has_ || now - at_ > kStale)
+            return std::nullopt;
+        return status_.work_state;
     }
 
     bool LivoxHealthTracker::HasStatus() const

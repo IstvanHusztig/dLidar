@@ -19,6 +19,19 @@ namespace dlidar::test
         void OnWarning(const DeviceWarning &w) override { Add("warning:" + w.text); }
         void OnProgress(const DeviceStatus &s) override { Add("progress:" + std::to_string(s.chunks)); }
         void OnSummary(const RecordingSummary &) override { Add("summary"); }
+        // Kept apart from Events(): "idle", "connected" (no state), "-<cause>".
+        void OnSensor(const SensorStatus &s) override
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            sensors_.push_back(!s.connected ? "-" + s.cause
+                               : s.health && !s.health->state.empty() ? s.health->state
+                                                                       : std::string("connected"));
+        }
+        std::vector<std::string> Sensors() const
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return sensors_;
+        }
 
         std::vector<std::string> Events() const
         {
@@ -38,6 +51,7 @@ namespace dlidar::test
     private:
         mutable std::mutex mutex_;
         std::vector<std::string> events_;
+        std::vector<std::string> sensors_;
         void Add(const std::string &e)
         {
             std::lock_guard<std::mutex> lock(mutex_);

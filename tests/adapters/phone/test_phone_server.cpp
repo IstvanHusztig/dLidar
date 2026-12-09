@@ -274,6 +274,60 @@ void TestMailboxOverflow()
     CHECK(v.size() == Mailbox::kMaxEvents, "%zu events", v.size());
     CHECK(!v.empty() && Event(v[0]) == "state:recording" && v[0].value("dropped", 0) == 10,
           "the state kept, 10 dropped (%d)", v.empty() ? -1 : v[0].value("dropped", 0));
+
+    // The latest sensor status is kept like the latest state.
+    SensorStatus s;
+    s.cause = "gone.";
+    r.events.OnSensor(s);
+    for (size_t i = 0; i < Mailbox::kMaxEvents + 1; i++)
+        r.events.OnWarning({WarningKind::StorageSlow, "slow " + std::to_string(i)});
+    r.server.OnMailbox();
+    v = c.Lines();
+    CHECK(!v.empty() && v[0]["event"] == "sensor" && v[0]["data"]["cause"] == "gone.", "the sensor status kept");
+}
+
+void TestSensorStatus()
+{
+    printf("sensor: event, status.get field, latest kept for a backlogged client\n");
+    Rig r;
+    FakeConnection c, slow;
+    r.server.OnOpen(c);
+    r.server.OnBytes(c, "{\"v\":1,\"id\":1,\"cmd\":\"status.get\"}\n");
+    std::vector<Json> v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"]["sensor"].is_null(), "no sensor status yet: null");
+    r.server.OnBytes(c, "{\"v\":1,\"id\":2,\"cmd\":\"hello\"}\n");
+    v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"]["events"].size() == 5 && v[0]["result"]["events"][4] == "sensor",
+          "hello lists the sensor event");
+
+    r.server.OnOpen(slow);
+    slow.stalled = true;
+    slow.unread = PhoneServer::kEventBacklogBytes + 1;
+    SensorStatus gone;
+    gone.cause = "the sensor sends no status: check its power and its Ethernet cable.";
+    SensorStatus up;
+    up.connected = true;
+    up.health = SensorHealth{false, "Mid-360S state idle, no fault codes", 0, "idle"};
+    r.events.OnSensor(gone);
+    r.events.OnSensor(up);
+    r.server.OnMailbox();
+    v = c.Lines();
+    CHECK(v.size() == 2 && v[0]["event"] == "sensor" && v[0]["data"]["connected"] == false &&
+              v[0]["data"]["state"].is_null() && v[0]["data"]["cause"] == gone.cause,
+          "not connected, with the cause");
+    CHECK(v.size() == 2 && v[1]["data"]["connected"] == true && v[1]["data"]["state"] == "idle" &&
+              v[1]["data"]["fault"] == false && v[1]["data"]["cause"].is_null(),
+          "connected, idle");
+    r.server.OnBytes(c, "{\"v\":1,\"id\":3,\"cmd\":\"status.get\"}\n");
+    v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"]["sensor"]["state"] == "idle", "status.get has the latest");
+
+    slow.stalled = false;
+    slow.unread = 0;
+    r.server.OnWritable(slow);
+    v = slow.Lines();
+    CHECK(v.size() == 1 && v[0]["event"] == "sensor" && v[0]["data"]["state"] == "idle" && v[0].value("dropped", 0) == 1,
+          "a backlogged client gets the latest, the older one counted");
 }
 
 void TestStatusAndRequests()
@@ -1032,6 +1086,7 @@ int main()
     TestDropped();
     TestMailboxOverflow();
     TestStatusAndRequests();
+    TestSensorStatus();
     TestRecordingCommands();
     TestShutdown();
     TestScans();

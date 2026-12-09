@@ -9,6 +9,34 @@
 
 namespace dlidar
 {
+    // The sensor as the user should see it now: connected when it reports its
+    // health, else why not (openspec scanner-recovery). `known` is false when
+    // the sensor says nothing at all (no health, no cause): nothing to show.
+    inline SensorStatus SensorStatusOf(LidarSensor &sensor, bool *known = nullptr)
+    {
+        SensorStatus s;
+        s.health = sensor.Health();
+        s.connected = s.health.has_value();
+        if (!s.connected)
+            s.cause = sensor.StartFailure();
+        if (known)
+            *known = s.connected || !s.cause.empty();
+        return s;
+    }
+
+    // Whether the user would see a change: connection, cause, state, fault or
+    // warning, a new fault or warning (not the temperature in the text).
+    inline bool SameSensorStatus(const SensorStatus &a, const SensorStatus &b)
+    {
+        if (a.connected != b.connected || a.cause != b.cause || a.health.has_value() != b.health.has_value())
+            return false;
+        if (!a.health)
+            return true;
+        const SensorHealth &x = *a.health, &y = *b.health;
+        return x.state == y.state && x.fault == y.fault && x.warning == y.warning && x.generation == y.generation &&
+               x.warning_generation == y.warning_generation;
+    }
+
     // The sensor's own fault reports during a recording (openspec
     // livox-diagnostics): reads LidarSensor::Health() at most every `interval`
     // of host time (the first time right away) and raises one SensorFault
@@ -28,7 +56,15 @@ namespace dlidar
                 return;
             checked_ = true;
             last_ = now;
-            Report(sensor.Health(), events);
+            bool known = false;
+            SensorStatus status = SensorStatusOf(sensor, &known);
+            if (known && (!published_ || !SameSensorStatus(status, published_status_)))
+            {
+                published_ = true;
+                published_status_ = status;
+                events.OnSensor(status);
+            }
+            Report(status.health, events);
         }
 
         // Raises the warning for `health` if it is a fault or a warning this
@@ -71,5 +107,7 @@ namespace dlidar
         uint64_t generation_ = 0;
         bool warned_ = false;
         uint64_t warning_generation_ = 0;
+        bool published_ = false;
+        SensorStatus published_status_;
     };
 }

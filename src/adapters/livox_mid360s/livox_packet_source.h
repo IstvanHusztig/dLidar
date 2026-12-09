@@ -43,5 +43,7 @@ namespace dlidar::livox
         virtual std::optional<SensorHealth> Health() { return std::nullopt; }
         // Why the last Prepare() failed, as LidarSensor::StartFailure().
         virtual std::string StartFailure() { return std::string(); }
+        // Between recordings, about once a second (LidarSensor::Watch()).
+        virtual void Watch() {}
     };
 }

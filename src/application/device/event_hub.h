@@ -73,6 +73,10 @@ namespace dlidar
         {
             Deliver([r](DeviceEvents &c) { c.OnSummary(r); });
         }
+        void OnSensor(const SensorStatus &s) override
+        {
+            Deliver([s](DeviceEvents &c) { c.OnSensor(s); });
+        }
 
     private:
         using Event = std::function<void(DeviceEvents &)>;

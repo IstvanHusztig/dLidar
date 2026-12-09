@@ -29,6 +29,7 @@ namespace dlidar
         PacketDiagnostics *Diagnostics() override { return this; }
         std::optional<SensorHealth> Health() override { return source_->Health(); }
         std::string StartFailure() override { return source_->StartFailure(); }
+        void Watch() override { source_->Watch(); }
         void Stop() override { source_->Stop(); }
 
         livox::LivoxPacketSource &Source() { return *source_; }

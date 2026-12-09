@@ -85,6 +85,7 @@ namespace dlidar::phone
             uint64_t seq = 0;
             uint64_t dropped = 0; // goes on the next event
             std::optional<DeviceStatus> held_state;
+            std::optional<SensorStatus> held_sensor; // the latest, for a backlogged client
             std::deque<DeviceWarning> held_passage; // blind-passage warnings of a backlogged client: never dropped
             std::optional<DeviceStatus> pending_progress; // rate-limited or held
             std::optional<ServerClock::TimePoint> last_progress;
@@ -116,6 +117,7 @@ namespace dlidar::phone
         DeviceStatus last_status_;
         std::deque<DeviceWarning> warnings_;
         std::optional<RecordingSummary> summary_;
+        std::optional<SensorStatus> sensor_; // the latest sensor status (status.get sensor)
         std::optional<PassageEvent> open_passage_; // the open blind passage (status.get)
 
         void AddCommand(const std::string &name, std::vector<std::string> args,

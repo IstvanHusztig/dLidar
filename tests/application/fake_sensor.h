@@ -8,6 +8,7 @@
 // "<stamp - zero>\n" per point packet.
 #include "application/ports/lidar_sensor.h"
 
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <optional>
@@ -41,6 +42,7 @@ namespace dlidar::test
         std::optional<float> dirtiness;
         std::optional<SensorHealth> health; // Health() (openspec livox-diagnostics)
         std::string start_failure;          // StartFailure()
+        std::atomic<int> watches{0};        // Watch() calls (openspec scanner-recovery)
         RecordingInfo versions;
         PointFilter default_filter{0.1f, 100.0f, 5.0f};
 
@@ -130,6 +132,7 @@ namespace dlidar::test
         std::optional<float> LensDirtiness() override { return dirtiness; }
         std::optional<SensorHealth> Health() override { return health; }
         std::string StartFailure() override { return start_failure; }
+        void Watch() override { ++watches; }
         PacketDiagnostics *Diagnostics() override { return with_diagnostics ? this : nullptr; }
         void Stop() override { stopped = true; }
 

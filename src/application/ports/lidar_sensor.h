@@ -62,6 +62,7 @@ namespace dlidar
         bool fault = false;      // the sensor reports a fault (an error it cannot ignore)
         std::string text;        // human-readable: its state and codes, with meanings
         uint64_t generation = 0; // the sensor counts up each time a new fault appears
+        std::string state;               // the sensor's own work state ("sampling", "idle", ...); empty: unknown
         bool warning = false;            // the sensor reports a warning worth telling the user
         uint64_t warning_generation = 0; // counted up each time a new such warning appears
     };
@@ -104,6 +105,10 @@ namespace dlidar
         // The sensor's own health report, if it gives one (cached, non-blocking;
         // still readable after a failed Prepare).
         virtual std::optional<SensorHealth> Health() { return std::nullopt; }
+        // While no recording runs (openspec scanner-recovery): keep or try a
+        // connection so Health() stays current. Called about once a second;
+        // must not block for long. Default: nothing.
+        virtual void Watch() {}
         // Why the last Prepare() failed: one sentence, lower-case start, ending
         // with '.', no prefix ("the sensor did not start: " goes before it);
         // empty if the sensor does not say (still readable after a failed Prepare).
