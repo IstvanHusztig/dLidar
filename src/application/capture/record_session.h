@@ -2,6 +2,7 @@
 
 #include "application/capture/chunk_assembler.h"
 #include "application/capture/lens_monitor.h"
+#include "application/capture/passage_monitor.h"
 #include "application/ports/device_events.h"
 #include "application/ports/lidar_sensor.h"
 #include "application/ports/recording_storage.h"
@@ -32,7 +33,13 @@ namespace dlidar
         // recording: it lost power or its connection, or it restarted and
         // sends only IMU packets.
         std::chrono::milliseconds sensor_silence_timeout{10000};
+        // The blind-passage detector (openspec blind-passage-warning); it never
+        // changes what is recorded.
+        PassageSettings passage;
+        PassageMonitor::Compute passage_compute; // empty: ComputePassageReading (tests replace it)
     };
+
+    inline bool PassageMonitorOn(const PassageSettings &p) { return p.enabled && p.has_thresholds; }
 
     // One recording: sensor start-up, capture loop, finishing the files.
     // Producer/consumer: this thread polls the sensor and assembles chunks, a
@@ -59,6 +66,8 @@ namespace dlidar
             status_.location = storage_.Location();
             status_.chunks = 0;
             status_.points = 0;
+            status_.rec_t.reset();
+            status_.passage_monitor = PassageMonitorOn(config_.passage);
             Publish(DeviceState::Preparing);
 
             // The storage opens only once the sensor runs: a failed start or
@@ -75,6 +84,7 @@ namespace dlidar
                 else if (!stop.StopRequested())
                 {
                     SensorInfo info = sensor_.Info();
+                    info.versions.blind_passage = PassageSettingsJson(config_.passage);
                     if (info.versions.imu_position_m) // sensor frame -> output frame
                     {
                         std::array<float, 3> &p = *info.versions.imu_position_m;
@@ -92,6 +102,11 @@ namespace dlidar
                     else
                     {
                         status_.location = storage_.Location();
+                        passage_log_ = storage_.OpenPassageLog();
+                        passage_ = std::make_unique<PassageMonitor>(
+                            config_.passage, events_, passage_log_.get(),
+                            config_.passage_compute ? config_.passage_compute : PassageMonitor::Compute(ComputePassageReading));
+                        status_.passage_monitor = passage_->Active();
                         writer = std::thread([this] { WriterLoop(); });
                         recorded = true;
                         Publish(DeviceState::Recording);
@@ -112,6 +127,11 @@ namespace dlidar
                     // Error state carries the recording's totals.
                     status_.chunks = final_chunk.chunk_index;
                     status_.points += final_chunk.points.size();
+                    FeedPassage(final_chunk);
+                    // The last window and an open blind passage's end, before the files close.
+                    if (passage_)
+                        passage_->Finish();
+                    status_.passage_monitor = passage_ && passage_->Active();
                     events_.OnSummary(Summary(assembler_->Timeline()));
                     Push(std::move(final_chunk));
                 }
@@ -125,6 +145,8 @@ namespace dlidar
                 failure = "unknown exception";
             }
             bool failed = !failure.empty();
+            passage_.reset(); // joins the detector (after an exception too)
+            passage_log_.reset();
             if (writer.joinable())
             {
                 {
@@ -155,6 +177,8 @@ namespace dlidar
         SessionConfig config_;
         DeviceStatus status_;
         std::unique_ptr<ChunkAssembler> assembler_;
+        std::unique_ptr<PassageLog> passage_log_; // before passage_: outlives it
+        std::unique_ptr<PassageMonitor> passage_;
 
         // Chunks waiting for the writer. Not bounded: dropping chunks would
         // break the recording, so a slow storage only gets a warning.
@@ -197,6 +221,7 @@ namespace dlidar
                     SensorChunk chunk = assembler_->TakeChunk();
                     status_.chunks = assembler_->ChunksProduced();
                     status_.points += chunk.points.size();
+                    FeedPassage(chunk);
                     Push(std::move(chunk));
                     events_.OnProgress(status_);
                 }
@@ -216,6 +241,19 @@ namespace dlidar
                     events_.OnWarning({WarningKind::SensorSilent, text.str()});
                     break;
                 }
+            }
+        }
+
+        // The detector sees the chunk's points as they are written; the newest
+        // point's time is the recording time the phone sees (rec_t).
+        void FeedPassage(const SensorChunk &chunk)
+        {
+            if (!chunk.points.empty())
+                status_.rec_t = chunk.points.back().time;
+            if (passage_)
+            {
+                passage_->Feed(chunk.points);
+                status_.passage_monitor = passage_->Active();
             }
         }
 

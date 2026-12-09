@@ -64,3 +64,31 @@ ble = true
 # ~/PointCloudDump/: <name>-scan-<nr> (dLidar-scan-0007), <nr> one higher on
 # every scan. Characters not allowed in a folder name become _ there.
 name = "dLidar-pityu"
+
+[blind_passage]
+# Warns while recording when no surface faces along the passage (a smooth tunnel,
+# a straight corridor), where dMapper cannot hold its position along it: the
+# phone gets warnings blind_passage / blind_passage_end, and every recording
+# keeps eventsNNNN.tsv and passageNNNN.tsv (docs/recording-format.md). Never
+# changes what is recorded. The values are dMapper's draft (tools/blind_passage.py)
+# until its calibration; without on/off it only logs the readings.
+enabled = true
+# The deciding reading: "l_min" (smallest eigenvalue of the normals' scatter)
+# or "ratio" (l_min / l_max).
+reading = "l_min"
+# Thinning cube, neighbourhood and flat-piece test (m, m, eigenvalue share).
+voxel = 0.10
+radius = 0.30
+min_neighbours = 8
+flatness_max = 0.05
+# A window with fewer flat pieces has no reading.
+min_pieces = 50
+# Points used, by range (m).
+min_range = 0.5
+max_range = 20.0
+# Start below `on`, end at or above `off`, each held for `persist` seconds.
+# Give both thresholds or neither. App test: on = 1000000000, off = 2000000000
+# makes every second count as blind.
+# on = (from dMapper's calibration)
+# off = (from dMapper's calibration)
+persist = 3

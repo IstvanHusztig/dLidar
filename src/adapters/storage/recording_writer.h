@@ -62,6 +62,7 @@ namespace dlidar
         ~ContinuousDataWriter() { CloseCsv(); }
 
         int SessionIndex() const { return session; }
+        const std::string &Directory() const { return out_dir; }
         // Size of the points temp file so far (header and the points appended).
         uint64_t PointsTempBytes() const { return kPointsTempHeaderSize + total_points * sizeof(PointRecord); }
 

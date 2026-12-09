@@ -10,6 +10,7 @@
 #include "adapters/storage/recording_writer.h"
 #include "adapters/storage/recovery.h"
 #include "adapters/storage/file_recording_storage.h"
+#include "adapters/storage/laz_reader.h"
 #include "app/signals.h"
 #include "domain/recording/recording_info.h"
 #include <dll/laszip_api.h>
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <random>
+#include <set>
 #include <sstream>
 #include <sys/wait.h>
 
@@ -171,7 +173,7 @@ bool CsvIsClean(const std::string &path, size_t *rows_out, std::string *why)
 // Reads lidar0001.laz in dir and checks it against Point(i): the standard
 // fields always, the extra bytes from format 2 on, the format in
 // generating_software and (from format 3) the L2's system identifier.
-uint64_t CheckLaz(const std::string &dir, uint64_t expected_total, int format = 4)
+uint64_t CheckLaz(const std::string &dir, uint64_t expected_total, int format = kRecordingFormatVersion)
 {
     const bool extra = format >= 2;
     uint64_t index = 0;
@@ -379,16 +381,16 @@ void TestLeftoverTempConverted(int format)
             memcpy(header + 8, &record_size, sizeof record_size);
             bin.write(header, sizeof header);
         }
-        else if (format == 3)
+        else if (format == 3 || format == 4)
         {
-            // A leftover of a format 3 build: the same layout, its own magic.
+            // A leftover of a format 3 or 4 build: the same layout, its own magic.
             std::ostringstream h;
             WritePointsTempHeader(h, kRecordingProfile.sensor_id);
             std::string header = h.str();
-            memcpy(&header[0], kPointsTempMagicV3, sizeof kPointsTempMagicV3);
+            memcpy(&header[0], format == 3 ? kPointsTempMagicV3 : kPointsTempMagicV4, sizeof kPointsTempMagicV3);
             bin << header;
         }
-        else if (format == 4)
+        else if (format == 5)
             WritePointsTempHeader(bin, kRecordingProfile.sensor_id);
         for (int64_t i = 0; i < 25000; i++)
         {
@@ -629,7 +631,7 @@ void TestRecordingInfo()
     info.work_mode = 0;
     std::string report = "{\n  \"format_version\": 1,\n  \"imu_time_source\": \"sensor\"\n}\n";
     std::string j = AddRecordingInfo(report, info);
-    CHECK(j.find("\"recording_format_version\": 4,\n  \"sensor_model\": \"unknown\",\n") != std::string::npos, "%s",
+    CHECK(j.find("\"recording_format_version\": 5,\n  \"sensor_model\": \"unknown\",\n") != std::string::npos, "%s",
           j.c_str());
     CHECK(j.find("imu_position_m") == std::string::npos, "no IMU position unless the sensor gives one: %s", j.c_str());
     CHECK(j.find("\"lidar_firmware_version\": \"2.3.\\\"4\\\"\",") != std::string::npos, "%s", j.c_str());
@@ -774,6 +776,134 @@ void RecordOnce(FileRecordingStorage &storage)
 
 // With a station name each recording gets its own folder; without one the
 // files stay flat (replay tools).
+// The blind-passage files (format 5): created with their headers when the
+// recording opens, every row on disk as soon as it is appended (a kill keeps
+// it), whole rows in fixed formats; no .csv/.las/.laz.
+void TestPassageFiles()
+{
+    printf("eventsNNNN.tsv and passageNNNN.tsv: headers, rows on disk at once\n");
+    std::string dir = MakeTempDir();
+    FileRecordingStorage storage(dir, kRecordingProfile, {kRecordingProfile}, "dLidar");
+    CHECK(storage.Open(), "open");
+    std::string folder = storage.Location();
+    std::unique_ptr<PassageLog> log = storage.OpenPassageLog();
+    CHECK(log != nullptr, "log");
+    auto read = [](const std::string &path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    const std::string events = JoinPath(folder, PassageEventsName(1)), windows = JoinPath(folder, PassageWindowsName(1));
+    CHECK(read(events) == FilePassageLog::kEventsHeader && read(windows) == FilePassageLog::kWindowsHeader, "headers only");
+
+    PassageWindowRow row;
+    row.reading.window = 7;
+    row.reading.points = 1200;
+    row.reading.in_range = 1100;
+    row.reading.voxels = 300;
+    row.reading.pieces = 120;
+    row.reading.read = true;
+    row.reading.l_min = 0.5;
+    row.reading.l_mid = 40;
+    row.reading.l_max = 79.5;
+    row.reading.ratio = 0.5 / 79.5;
+    row.reading.axis = {1, 0, 0};
+    row.blind = true;
+    row.ms = 12.3456;
+    log->AppendWindow(row);
+    PassageWindowRow dropped;
+    dropped.reading.window = 8;
+    dropped.reading.points = 900;
+    dropped.dropped = true;
+    dropped.blind = true;
+    log->AppendWindow(dropped);
+    PassageWindowRow unread;
+    unread.reading.window = 9;
+    unread.reading.points = 10;
+    unread.reading.in_range = 10;
+    unread.reading.voxels = 4;
+    unread.ms = 0.25;
+    log->AppendWindow(unread);
+    PassageEvent start;
+    start.t = 3;
+    start.decided_t = 6;
+    start.since = 3;
+    start.axis = {0.98, 0.1, 0.05};
+    start.reading = "l_min";
+    start.value = 3.2;
+    start.l_min = 3.2;
+    start.ratio = 0.004;
+    log->AppendEvent(start);
+    PassageEvent end = start;
+    end.start = false;
+    end.t = 10;
+    end.decided_t = 10;
+    end.duration = 7;
+    end.note = "recording_end";
+    log->AppendEvent(end);
+
+    // Before the log or the storage closes: already on disk.
+    const std::string w = read(windows), e = read(events);
+    CHECK(w == std::string(FilePassageLog::kWindowsHeader) +
+                   "7\t7.000000\t1200\t1100\t300\t120\tread\t0.5\t40\t79.5\t0.00628930818\t1.000000000\t0.000000000\t0.000000000\t1\t12.346\n"
+                   "8\t8.000000\t900\t\t\t\tdropped\t\t\t\t\t\t\t\t1\t\n"
+                   "9\t9.000000\t10\t10\t4\t0\tunread\t\t\t\t\t\t\t\t0\t0.250\n",
+          "windows:\n%s", w.c_str());
+    CHECK(e == std::string(FilePassageLog::kEventsHeader) +
+                   "start\t3.000000\t6.000000\t3.000000\t0.980000000\t0.100000000\t0.050000000\tl_min\t3.2\t3.2\t0.004\t\t\n"
+                   "end\t10.000000\t10.000000\t3.000000\t0.980000000\t0.100000000\t0.050000000\tl_min\t3.2\t3.2\t0.004\t7.000000\trecording_end\n",
+          "events:\n%s", e.c_str());
+    // Every row has the header's column count.
+    auto columns = [](const std::string &text) {
+        std::set<size_t> counts;
+        std::istringstream in(text);
+        std::string line;
+        while (std::getline(in, line))
+            counts.insert((size_t)std::count(line.begin(), line.end(), '\t') + 1);
+        return counts;
+    };
+    CHECK(columns(w).size() == 1 && columns(e).size() == 1, "same column count in every row");
+    log.reset();
+    CHECK(storage.Close(), "close");
+    CHECK(read(windows) == w && read(events) == e, "unchanged by the close");
+    size_t data_files = 0;
+    for (const auto &f : fs::directory_iterator(folder))
+        data_files += f.path().extension() == ".csv" || f.path().extension() == ".laz" || f.path().extension() == ".las";
+    CHECK(data_files == 2, "%zu csv/las/laz files", data_files);
+    fs::remove_all(dir);
+}
+
+// ReadLazPoints gives back what laz_encoder wrote: the coordinates to the
+// LAZ scale (0.1 mm), the times exactly, in order.
+void TestLazReader()
+{
+    printf("ReadLazPoints: a LAZ written by the encoder reads back\n");
+    std::string dir = MakeTempDir();
+    {
+        std::ofstream bin(JoinPath(dir, PointsTempName(1)), std::ios::binary);
+        WritePointsTempHeader(bin, kRecordingProfile.sensor_id);
+        for (int64_t i = 0; i < 25000; i++)
+        {
+            PointRecord p = Point(i);
+            bin.write(reinterpret_cast<const char *>(&p), sizeof p);
+        }
+    }
+    CHECK(RecoverInterruptedRecording(dir, false, {kRecordingProfile}), "LAZ written");
+    int64_t i = 0;
+    double worst = 0;
+    bool times = true;
+    std::string error;
+    bool ok = ReadLazPoints(JoinPath(dir, LazName(1)), [&](const LazPoint &q) {
+        PointRecord p = Point(i++);
+        worst = std::max({worst, std::fabs(q.x - p.x), std::fabs(q.y - p.y), std::fabs(q.z - p.z)});
+        times = times && q.t == p.time;
+    }, error);
+    CHECK(ok && i == 25000, "read %lld points: %s", (long long)i, error.c_str());
+    CHECK(worst <= 0.00005 + 1e-9 && times, "coordinates within half the scale (%g), times exact %d", worst, times);
+    CHECK(!ReadLazPoints(JoinPath(dir, "missing.laz"), [](const LazPoint &) {}, error) && !error.empty(), "missing file: %s",
+          error.c_str());
+    fs::remove_all(dir);
+}
+
 void TestScanFolderStorage()
 {
     printf("a storage with a station writes each recording into its own scan folder\n");
@@ -884,6 +1014,9 @@ int main()
     TestLeftoverTempConverted(2);
     TestLeftoverTempConverted(3);
     TestLeftoverTempConverted(4);
+    TestLeftoverTempConverted(5);
+    TestPassageFiles();
+    TestLazReader();
     TestLeftoverOtherSensor();
     TestSessionNumbering();
     TestTimingFiles();

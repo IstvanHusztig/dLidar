@@ -124,6 +124,33 @@ std::string OneOf(const Value &v, const std::vector<double> &allowed, bool decim
 	return "must be one of " + list;
 }
 
+// A number (integer or decimal) in [min, max]; stored in `out`.
+std::string Number(const Value &v, double min, double max, double &out)
+{
+	if (v.type != Value::Integer && v.type != Value::Decimal)
+		return std::string("must be a number, not ") + TypeName(v.type);
+	double x = v.type == Value::Integer ? (double)v.integer : strtod(v.text.c_str(), nullptr);
+	if (!(x >= min && x <= max))
+	{
+		char t[96];
+		snprintf(t, sizeof t, "must be from %g to %g", min, max);
+		return t;
+	}
+	out = x;
+	return std::string();
+}
+
+std::string Count(const Value &v, long long min, long long max, int &out)
+{
+	std::string e = Expect(v, Value::Integer);
+	if (!e.empty())
+		return e;
+	if (v.integer < min || v.integer > max)
+		return "must be from " + std::to_string(min) + " to " + std::to_string(max);
+	out = (int)v.integer;
+	return std::string();
+}
+
 const std::vector<Key> &Schema()
 {
 	using S = DeviceSettings;
@@ -273,6 +300,33 @@ const std::vector<Key> &Schema()
              s.livox_mid360s.confidence_policy = v.text;
              return std::string();
          }},
+		{"blind_passage", "enabled",
+		 [](const Value &v, S &s) {
+			 std::string e = Expect(v, Value::Boolean);
+			 if (e.empty())
+				 s.blind_passage.enabled = v.boolean;
+			 return e;
+		 }},
+		{"blind_passage", "reading",
+		 [](const Value &v, S &s) {
+			 std::string e = Expect(v, Value::String);
+			 if (!e.empty())
+				 return e;
+			 if (v.text != "l_min" && v.text != "ratio")
+				 return "\"" + v.text + "\" is not supported; use \"l_min\" or \"ratio\"";
+			 s.blind_passage.reading = v.text;
+			 return std::string();
+		 }},
+		{"blind_passage", "voxel", [](const Value &v, S &s) { return Number(v, 0.01, 1.0, s.blind_passage.voxel); }},
+		{"blind_passage", "radius", [](const Value &v, S &s) { return Number(v, 0.02, 5.0, s.blind_passage.radius); }},
+		{"blind_passage", "flatness_max", [](const Value &v, S &s) { return Number(v, 0.0001, 0.33, s.blind_passage.flatness_max); }},
+		{"blind_passage", "min_range", [](const Value &v, S &s) { return Number(v, 0.0, 100.0, s.blind_passage.min_range); }},
+		{"blind_passage", "max_range", [](const Value &v, S &s) { return Number(v, 0.1, 200.0, s.blind_passage.max_range); }},
+		{"blind_passage", "min_neighbours", [](const Value &v, S &s) { return Count(v, 3, 1000, s.blind_passage.min_neighbours); }},
+		{"blind_passage", "min_pieces", [](const Value &v, S &s) { return Count(v, 1, 1000000, s.blind_passage.min_pieces); }},
+		{"blind_passage", "persist", [](const Value &v, S &s) { return Count(v, 1, 600, s.blind_passage.persist); }},
+		{"blind_passage", "on", [](const Value &v, S &s) { return Number(v, 0.0, 1e12, s.blind_passage.on); }},
+		{"blind_passage", "off", [](const Value &v, S &s) { return Number(v, 0.0, 1e12, s.blind_passage.off); }},
 		{"livox_mid360s", "drop_low_confidence",
 		 [](const Value &v, S &s) {
 			 std::string e = Expect(v, Value::Boolean);
@@ -445,6 +499,7 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 	std::vector<std::string> seen_sections, seen_keys;
 	int number = 0;
 	std::map<std::string, int> gpio_lines; // section -> the line of its gpio key
+	std::map<std::string, int> passage_lines; // [blind_passage] key -> its line
 	auto fail = [&](const std::string &problem) {
 		error = name + ":" + std::to_string(number) + ": " + problem;
 		return false;
@@ -467,7 +522,7 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			for (const Key &k : Schema())
 				known = known || sec == k.section;
 			if (!known)
-				return fail("unknown section [" + sec + "]; known: [device], [unitree_l2], [livox_mid360s], [button], [led], [pairing_button], [phone]");
+				return fail("unknown section [" + sec + "]; known: [device], [unitree_l2], [livox_mid360s], [button], [led], [pairing_button], [phone], [blind_passage]");
 			for (const std::string &done : seen_sections)
 				if (done == sec)
 					return fail("section [" + sec + "] appears twice");
@@ -485,7 +540,7 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			if (!IsBareKeyChar(c))
 				return fail(c == '.' ? "dotted keys are not supported" : "\"" + key + "\" is not a plain key");
 		if (section.empty())
-			return fail("key \"" + key + "\" is outside a section; put it under [device], [unitree_l2], [livox_mid360s], [button], [led], [pairing_button] or [phone]");
+			return fail("key \"" + key + "\" is outside a section; put it under [device], [unitree_l2], [livox_mid360s], [button], [led], [pairing_button], [phone] or [blind_passage]");
 		const Key *known = nullptr;
 		for (const Key &k : Schema())
 			if (section == k.section && key == k.name)
@@ -505,6 +560,30 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			return fail(key + ": " + problem);
 		if (key == "gpio")
 			gpio_lines[section] = number;
+		if (section == "blind_passage")
+			passage_lines[key] = number;
+	}
+	// [blind_passage]: thresholds together and off above on; ranges in order.
+	{
+		bool on = passage_lines.count("on"), off = passage_lines.count("off");
+		if (on != off)
+		{
+			number = passage_lines[on ? "on" : "off"];
+			return fail(std::string("[blind_passage] ") + (on ? "on" : "off") + " needs " + (on ? "off" : "on") +
+						" too: give both thresholds or neither");
+		}
+		if (on && s.blind_passage.off <= s.blind_passage.on)
+		{
+			number = std::max(passage_lines["on"], passage_lines["off"]);
+			return fail("[blind_passage] off must be above on (it ends a blind passage that on started)");
+		}
+		s.blind_passage.has_thresholds = on;
+		if (s.blind_passage.min_range >= s.blind_passage.max_range)
+		{
+			number = std::max(passage_lines.count("min_range") ? passage_lines["min_range"] : 0,
+							  passage_lines.count("max_range") ? passage_lines["max_range"] : 0);
+			return fail("[blind_passage] min_range must be below max_range");
+		}
 	}
 	// Each line once; the error names the later of the two keys.
 	struct Gpio

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "adapters/storage/passage_log_file.h"
 #include "adapters/storage/recording_writer.h"
 #include "adapters/storage/recovery.h"
 #include "application/ports/recording_storage.h"
@@ -84,6 +85,12 @@ namespace dlidar
             }
         }
         void Append(const SensorChunk &chunk) override { writer_->AppendChunk(chunk); }
+        std::unique_ptr<PassageLog> OpenPassageLog() override
+        {
+            if (!writer_)
+                return nullptr;
+            return std::make_unique<FilePassageLog>(writer_->Directory(), writer_->SessionIndex());
+        }
         bool HasRoom(std::string &why) override
         {
             uint64_t need = writer_->PointsTempBytes() / 2 + kMarginBytes, free = free_bytes(dir_);

@@ -24,14 +24,14 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 **Response:** exactly one per request, with the same `id`. `ok:true` always has a `result` object (possibly empty).
 
 ```
-← {"id":7,"ok":true,"result":{"state":"idle","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/","free_bytes":61203456000,"warnings":[],"summary":null}}
+← {"id":7,"ok":true,"result":{"state":"idle","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/","free_bytes":61203456000,"warnings":[],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false}}
 ← {"id":8,"ok":false,"error":{"code":"unknown_command","message":"unknown command \"reboot\""}}
 ```
 
 **Event:** pushed without a request. `seq` counts the events sent on this connection from 1; `dropped`, when present, is the number of events left out just before this one. `data` is always an object.
 
 ```
-← {"event":"progress","seq":5,"data":{"chunks":12,"points":168000}}
+← {"event":"progress","seq":5,"data":{"chunks":12,"points":168000,"rec_t":11.98}}
 ← {"event":"state","seq":9,"dropped":3,"data":{"state":"idle","chunks":40,"points":560000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ```
 
@@ -104,12 +104,15 @@ Optional; a client is never required to send it first. Lists the server's comman
 | `free_bytes` | free space there, or `null` if it cannot be read |
 | `warnings` | the current or last recording's warnings (`kind`, `text`), at most the 16 newest, emptied when a recording starts. The reason for `error` is among them. |
 | `summary` | the last recording's summary (as in the `summary` event), or `null` |
+| `rec_t` | the recording time (s, the clock of the LAZ point times: 0 at the recording's first point) of the newest point written in the current or last recording, or `null` before it has points |
+| `blind_passage` | the open blind passage of the current recording: the `passage` object of its `blind_passage` warning (see "Blind passages"), or `null` |
+| `blind_passage_monitor` | `true` while the scanner can report blind passages (the detector is on with its thresholds set, and has not failed during the current recording), otherwise `false`. A scanner without the field (before recording format 5) cannot report them. |
 
 The state is never older than a `state` event the client already received.
 
 ```
 → {"v":1,"id":2,"cmd":"status.get"}
-← {"id":2,"ok":true,"result":{"state":"error","chunks":0,"points":0,"last_ok":false,"location":"/home/pi/PointCloudDump/","free_bytes":null,"warnings":[{"kind":"sensor_failed","text":"The sensor did not start."}],"summary":null}}
+← {"id":2,"ok":true,"result":{"state":"error","chunks":0,"points":0,"last_ok":false,"location":"/home/pi/PointCloudDump/","free_bytes":null,"warnings":[{"kind":"sensor_failed","text":"The sensor did not start."}],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false}}
 ```
 
 ### `info.get`
@@ -328,20 +331,50 @@ Deletes a scan folder with everything in it, permanently: argument `name`, requi
 | Event | `data` |
 |---|---|
 | `state` | each state change: `state`, `chunks`, `points`, `last_ok`, `location` |
-| `warning` | `kind` and `text`: show the text as it is, it is complete and readable |
-| `progress` | `chunks` and `points`, at most once per second |
+| `warning` | `kind` and `text`: show the text as it is, it is complete and readable; `blind_passage` and `blind_passage_end` also carry `passage` |
+| `progress` | `chunks`, `points` and `rec_t` (as in `status.get`), at most once per second |
 | `summary` | at the end of a recording: `imu_mode` (`sensor` = IMU times from the sensor's clock, the normal case; `host_aligned` = rebuilt from arrival times, a fallback; `auto` = too short to decide), `decision` (a readable reason, show as it is), `imu_in`, `imu_out`, `lost_samples` |
 
-Warning kinds: `lens_dirty`, `storage_failed`, `storage_slow`, `storage_low_space`, `sensor_failed`, `sensor_silent`, `recording_failed`. Warnings report events, not conditions: there is no "cleared" event.
+Warning kinds: `lens_dirty`, `storage_failed`, `storage_slow`, `storage_low_space`, `sensor_failed`, `sensor_silent`, `recording_failed`, `blind_passage`, `blind_passage_end`. Warnings report events, not conditions: there is no "cleared" event, except that `blind_passage_end` ends what `blind_passage` started (see "Blind passages").
+
+### Blind passages
+
+In a smooth tunnel or a straight corridor no surface faces along the passage, and dMapper cannot hold its position along it; a stretch walked only once cannot be repaired afterwards. While recording, the scanner checks every second of recording time whether the surfaces in range constrain every direction (openspec `blind-passage-warning`, docs/recording-format.md). When the weakest direction stays weak for `persist` seconds (3 by default), it sends the warning `blind_passage`; when it stays strong again for `persist` seconds, `blind_passage_end`. What the app does with them is the app's decision.
+
+- Every connected client gets both within 1 s of `decided_t`, over Bluetooth and the socket. They are never left out, even when other events are (`dropped`).
+- Blind passages are not in `status.get`'s `warnings`; `status.get`'s `blind_passage` gives the open one, so after a reconnect or a `dropped` count the client learns whether one is open.
+- With `[blind_passage]` lacking its thresholds (the shipped settings until dMapper's calibration), no blind passage is reported and `blind_passage_monitor` is `false`.
+
+`passage`:
+
+| Field | Meaning |
+|---|---|
+| `t` | s, recording time: the start of the first second of the persisting run. On `blind_passage` the stretch's start, on `blind_passage_end` the start of the recovered run |
+| `decided_t` | s, recording time when the scanner decided (the end of the second that completed the persistence) |
+| `since` | s, the stretch's start: on `blind_passage` equal to `t`, on `blind_passage_end` the `t` of its `blind_passage`. Pairs an end with its start. |
+| `axis` | `[x, y, z]`, unit vector of the passage's direction in the scanner's mounted frame (the LAZ frame: +X front, +Y left, +Z up), its largest component positive |
+| `reading` | the deciding reading: `l_min` (the smallest eigenvalue of the flat surfaces' normal scatter) or `ratio` (`l_min / l_max`); no other values |
+| `value` | the deciding reading's value at `decided_t` |
+| `l_min`, `ratio` | both readings at `decided_t` |
+| `duration` | `blind_passage_end` only: s, `t - since` |
+| `note` | `blind_passage_end` only, when it ended early: `recording_end` (the recording stopped during the stretch) or `detector_stopped` (the detector failed; `blind_passage_monitor` is then `false` until the next recording); no other values |
+
+```
+← {"event":"warning","seq":31,"data":{"kind":"blind_passage","text":"WARNING: blind passage along (0.98, 0.10, 0.05) since 12.0 s","passage":{"t":12.0,"decided_t":15.0,"since":12.0,"axis":[0.98,0.1,0.05],"reading":"l_min","value":3.2,"l_min":3.2,"ratio":0.004}}}
+← {"event":"warning","seq":40,"data":{"kind":"blind_passage_end","text":"blind passage ended after 8.0 s","passage":{"t":20.0,"decided_t":23.0,"since":12.0,"axis":[0.97,0.2,0.05],"reading":"l_min","value":41.0,"l_min":41.0,"ratio":0.12,"duration":8.0}}}
+← {"event":"warning","seq":52,"data":{"kind":"blind_passage_end","text":"blind passage ended after 6.0 s (recording_end)","passage":{"t":31.0,"decided_t":31.0,"since":25.0,"axis":[0.99,0.1,0.0],"reading":"l_min","value":2.1,"l_min":2.1,"ratio":0.003,"duration":6.0,"note":"recording_end"}}}
+```
+
+**Testing an app without a tunnel:** in `dlidar.toml`, `[blind_passage]` `on = 1000000000` and `off = 2000000000` make every second with enough surfaces count as blind, so any recording sends `blind_passage` about `persist` seconds after the start and `blind_passage_end` with `note` `recording_end` when it stops.
 
 A whole recording, as a connected client sees it:
 
 ```
 ← {"event":"state","seq":1,"data":{"state":"preparing","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/"}}
 ← {"event":"state","seq":2,"data":{"state":"recording","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
-← {"event":"progress","seq":3,"data":{"chunks":14,"points":196000}}
+← {"event":"progress","seq":3,"data":{"chunks":14,"points":196000,"rec_t":13.97}}
 ← {"event":"warning","seq":4,"data":{"kind":"lens_dirty","text":"The lens is 7% dirty; clean it."}}
-← {"event":"progress","seq":5,"data":{"chunks":28,"points":392000}}
+← {"event":"progress","seq":5,"data":{"chunks":28,"points":392000,"rec_t":27.96}}
 ← {"event":"state","seq":6,"data":{"state":"finalizing","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}
 ← {"event":"summary","seq":7,"data":{"imu_mode":"sensor","decision":"sensor stamps increase, evenly spaced, host rate","imu_in":10000,"imu_out":10000,"lost_samples":0}}
 ← {"event":"state","seq":8,"data":{"state":"idle","chunks":28,"points":392000,"last_ok":true,"location":"/home/pi/PointCloudDump/dLidar-scan-0007"}}

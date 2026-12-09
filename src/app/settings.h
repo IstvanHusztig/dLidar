@@ -1,6 +1,7 @@
 #pragma once
 
 #include "domain/geometry/axis_map.h"
+#include "domain/passage/blind_passage.h"
 #include "domain/timing/time_alignment.h"
 
 #include <stdint.h>
@@ -72,6 +73,7 @@ struct DeviceSettings
 	LivoxMid360sSettings livox_mid360s;
 	GpioSettings gpio;
 	PhoneSettings phone;
+	dlidar::PassageSettings blind_passage; // [blind_passage]; on/off only when both are given
 	std::string source; // the file read, or "built-in defaults"
 
 	// The chosen sensor's mount.

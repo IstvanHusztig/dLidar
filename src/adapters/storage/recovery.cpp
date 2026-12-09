@@ -69,7 +69,8 @@ namespace dlidar
                 std::cerr << "Error: cannot create " << target << ": " << ec.message() << std::endl;
                 return false;
             }
-            for (const std::string &name : {ImuCsvName(index), TimingName(index), PacketLogName(index), PacketStateName(index)})
+            for (const std::string &name : {ImuCsvName(index), TimingName(index), PacketLogName(index), PacketStateName(index),
+                                            PassageEventsName(index), PassageWindowsName(index)})
             {
                 std::string from = JoinPath(dir, name);
                 if (access(from.c_str(), F_OK) != 0)

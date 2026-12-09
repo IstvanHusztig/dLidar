@@ -52,11 +52,31 @@ namespace dlidar::phone
             return j;
         }
 
+        Json PassageFields(const PassageEvent &e)
+        {
+            Json j;
+            j["t"] = e.t;
+            j["decided_t"] = e.decided_t;
+            j["since"] = e.since;
+            j["axis"] = {e.axis[0], e.axis[1], e.axis[2]};
+            j["reading"] = e.reading;
+            j["value"] = e.value;
+            j["l_min"] = e.l_min;
+            j["ratio"] = e.ratio;
+            if (!e.start)
+                j["duration"] = e.duration;
+            if (!e.note.empty())
+                j["note"] = e.note;
+            return j;
+        }
+
         Json WarningFields(const DeviceWarning &w)
         {
             Json j;
             j["kind"] = WarningKindName(w.kind);
             j["text"] = Clip(w.text, kMaxWarningText);
+            if (w.passage)
+                j["passage"] = PassageFields(*w.passage);
             return j;
         }
 
@@ -121,6 +141,9 @@ namespace dlidar::phone
         case WarningKind::SensorFailed: return "sensor_failed";
         case WarningKind::SensorSilent: return "sensor_silent";
         case WarningKind::RecordingFailed: return "recording_failed";
+        case WarningKind::BlindPassage: return "blind_passage";
+        case WarningKind::BlindPassageEnd: return "blind_passage_end";
+        case WarningKind::BlindPassageFailed: return "blind_passage_failed";
         }
         return "unknown";
     }
@@ -219,6 +242,9 @@ namespace dlidar::phone
         for (const DeviceWarning &w : warnings)
             r["warnings"].push_back(WarningFields(w));
         r["summary"] = summary ? SummaryFields(*summary) : Json(nullptr);
+        r["rec_t"] = status.status.rec_t ? Json(*status.status.rec_t) : Json(nullptr);
+        r["blind_passage"] = status.blind_passage ? PassageFields(*status.blind_passage) : Json(nullptr);
+        r["blind_passage_monitor"] = status.status.passage_monitor;
         return Line(Response(id, std::move(r)));
     }
 
@@ -264,11 +290,12 @@ namespace dlidar::phone
         return Line(j);
     }
 
-    std::string EncodeProgressEvent(uint64_t seq, uint64_t dropped, int chunks, uint64_t points)
+    std::string EncodeProgressEvent(uint64_t seq, uint64_t dropped, int chunks, uint64_t points, std::optional<double> rec_t)
     {
         Json j = Event("progress", seq, dropped);
         j["data"]["chunks"] = chunks;
         j["data"]["points"] = points;
+        j["data"]["rec_t"] = rec_t ? Json(*rec_t) : Json(nullptr);
         return Line(j);
     }
 

@@ -42,6 +42,7 @@ Enforcement:
 - `geometry/`:
   - `AxisMap`, the device's mount: a signed axis permutation applied by select-and-negate, so values keep their exact bits.
   - `PointFilter`: the range and intensity rule.
+- `passage/`: blind-passage detection (openspec `blind-passage-warning`, after dMapper's `tools/blind_passage.py`): `PassageSettings`, `ComputePassageReading` (one 1 s window: voxel centroids, flat pieces, the normals' scatter and its eigenvalues, the weak axis), `PassageTracker` (hysteresis plus persistence: `PassageEvent` starts and ends), `SymmetricEigen3` (cyclic Jacobi, no dependency).
 
 **Application (`src/application/`)**
 - `ports/`:
@@ -55,14 +56,16 @@ Enforcement:
   - `WifiManager`: the scanner's Wi-Fi (`Link()`, a cached value; `Connect(network, limit, done)`, which saves a network only when joined and calls `done` once); `NmcliWifi` implements it.
   - `LogReader`: the scanner's log, one bounded page per `Read(query)` (newest first, a cursor for the next older page; `LogCursorError`, `LogUnavailable`); `JournalReader` implements it.
   - `StopToken`.
+  - `PassageLog`: where the blind-passage detector's rows go (`AppendWindow`, `AppendEvent`), written by its own thread; `RecordingStorage::OpenPassageLog()` gives the recording's (`FilePassageLog` writes `eventsNNNN.tsv` / `passageNNNN.tsv`).
 - `capture/`:
   - `CaptureTiming`: owns the time zero; applies the mount, m/s² → g and the filter; feeds `ImuTimeline`.
   - `ChunkAssembler`.
   - `RecordSession`: one recording, with a writer thread so the SD card never stalls packet reading.
   - `LensMonitor`.
+  - `PassageMonitor`: the blind-passage detector of one recording on its own thread. The capture thread hands it each chunk's points (`Feed`, never waiting: one finished window may wait, a newer one replaces it and the older is logged as dropped); starts and ends become `blind_passage` / `blind_passage_end` warnings (`DeviceWarning::passage`) and log rows; a failure ends only the detector (`blind_passage_failed`, log only). It never changes what is recorded. `SessionConfig::passage` holds its settings; `DeviceStatus` carries `rec_t` (newest point time) and `passage_monitor`.
 - `device/`:
   - `ScannerController`: the state machine and the command interface.
-  - `EventHub`: fans events out to the output channels.
+  - `EventHub`: fans events out to the output channels. An async channel's full queue drops its oldest event, never a blind-passage warning (`KeepWarning`).
 - `remote/`: `DeviceApi`, the typed commands a remote client (the phone) may give, on `DeviceControl` and `StorageSpace`, independent of any transport or message format; `DeviceInfo`, `kProtocolVersion`. `Scans`: the recordings for a remote client on `ScanStore` and `DeviceControl`: the name rules (`ValidName`, `ValidNewName`), `busy` for the scan being recorded or saved (`Active()`: the location's folder in Recording/Finalizing), the `recording` flag of the list. `Shutdown()` forwards to an optional `PowerControl` (`CanShutdown()`: whether the command is offered). `Start()` / `Stop()` decide by the state they see and return a `CommandResult` (`accepted`, `state_seen`, `busy` for a start while saving); the check and the start are one `StartRecording` call, so they never race the button. `WifiSetup`: Wi-Fi setup by a remote client on `WifiManager`: the `wifi.connect` argument rules (`Check`, never echoing a value), one join at a time (`Begin`: `Accepted` or `Busy`, `kWifiConnectLimit` = 60 s), and what `wifi.status` reports (the link, `connecting` while its join runs, `last`: pending, then the outcome).
 - `analysis/`: `ReplayPackets` (`bin/replay_packets`).
 

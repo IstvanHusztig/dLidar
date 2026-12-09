@@ -2,7 +2,7 @@
 
 What a dLidar recording contains, field by field, for each supported sensor: the Unitree L2 and the Livox Mid-360S. Where the sensors differ, the tables have a column per sensor. The Mid-360S values are produced by its adapter (`src/adapters/livox_mid360s/`); see `docs/livox_mid360s.md`. It is written for the dMapper side (odometry, mapping and the planned intensity normalization). Source references are `file:line` in this repo.
 
-**Effect on dMapper:** every format so far only adds data. The files dMapper reads (`lidarNNNN.laz`, `imuNNNN.csv`) keep their names, standard LAS fields, units, axes, time base and CSV text; format 3 adds only header identification and `timingNNNN.json` keys, format 4 only Mid-360S diagnostics (a `timingNNNN.json` key and `packetstateNNNN.tsv` columns). A Mid-360S recording has the same files, units, axes and timestamp rules as an L2 recording.
+**Effect on dMapper:** every format so far only adds data. The files dMapper reads (`lidarNNNN.laz`, `imuNNNN.csv`) keep their names, standard LAS fields, units, axes, time base and CSV text; format 3 adds only header identification and `timingNNNN.json` keys, format 4 only Mid-360S diagnostics (a `timingNNNN.json` key and `packetstateNNNN.tsv` columns), format 5 two `.tsv` files about blind passages (which dMapper does not read) and a `timingNNNN.json` key. A Mid-360S recording has the same files, units, axes and timestamp rules as an L2 recording.
 
 **Recording format versions** (`kRecordingFormatVersion`, `src/domain/recording/recording_info.h`):
 
@@ -11,6 +11,7 @@ What a dLidar recording contains, field by field, for each supported sensor: the
 | 1 | Everything before the LAZ extra bytes. It is not written anywhere: a file with no `recording_format_version` key is format 1. |
 | 2 | LAZ extra bytes (`range`, `raw_range`, `sample_index`, `packet_seq`, `alpha`, `theta`), `packetstateNNNN.tsv`, the sensor and software versions in `timingNNNN.json`, the format in the LAZ `generating_software`, and a header on `points_tempNNNN.bin`. **Additions only:** every format 1 field keeps its value, type and position. |
 | 3 | The sensor that made the recording: `sensor_model` (and, when known, `imu_position_m`) in `timingNNNN.json`, the LAZ `system_identifier`, extra-byte descriptions from the sensor (names, types and layout unchanged), and the sensor id in the `points_tempNNNN.bin` header. **Additions only:** for the same L2 packets, every LAZ point record (standard fields and extra bytes), the IMU CSV and the packet log are identical to format 2. |
+| 5 | Blind passages (openspec `blind-passage-warning`): `eventsNNNN.tsv` and `passageNNNN.tsv` (below), `blind_passage` in `timingNNNN.json`; the points temp magic `dLptsv5\n` (same layout as format 3). **Additions only:** with the detector off (as `bin/replay_capture` runs by default), every file is identical to format 4 except the version number and the new `blind_passage` key in `timingNNNN.json` and the format digit in the LAZ `generating_software` (byte 83), and the two new files hold only their header (checked with `tools/golden_replay.sh 723b327` and `tools/verify_recording_format.py`). The detector only reads the points: the LAZ, the IMU CSV and every other file are the same with it on. |
 | 4 | The Mid-360S confidence diagnostics: `point_confidence_filter` in `timingNNNN.json` and nine columns appended to the Mid-360S `packetstateNNNN.tsv` (below); the points temp magic `dLptsv4\n` (same layout as format 3). **Additions only:** for the same L2 packets, every file is identical to format 3 except the version number in `timingNNNN.json` and the LAZ `generating_software` (checked with `tools/golden_replay.sh 12a41e6` and `tools/verify_recording_format.py`). |
 
 Each sensor adapter describes its recordings with a `RecordingProfile` (`src/domain/recording/recording_profile.h`): sensor id, `sensor_model`, LAS system identifier, extra-byte descriptions and packetstate header. The L2's is `l2::kRecordingProfile` (`src/adapters/unitree_l2/l2_packet_state.h`), sensor id 1.
@@ -28,10 +29,12 @@ The files in the folder share the session number NNNN = `<nr>`, so a file copied
 | File | Since | Content |
 |---|---|---|
 | `lidarNNNN.laz` | 1 | Point cloud (see below). |
-| `imuNNNN.csv` | 1 | IMU samples. **Unchanged in formats 2 to 4.** |
-| `timingNNNN.json` | 1 | How the times were made, plus the recording keys (formats 2 to 4). |
+| `imuNNNN.csv` | 1 | IMU samples. **Unchanged in formats 2 to 5.** |
+| `timingNNNN.json` | 1 | How the times were made, plus the recording keys (formats 2 to 5). |
 | `packetsNNNN.bin` | 1 | Arrival time and sensor stamp of every packet (diagnostics, `bin/replay_packets`). Unchanged. |
 | `packetstateNNNN.tsv` | 2 | One row per point packet with the sensor's own diagnostics columns (L2: state, calibration and angle parameters; Mid-360S: see below). |
+| `eventsNNNN.tsv` | 5 | Blind passages: one row per start and end (see below). |
+| `passageNNNN.tsv` | 5 | The blind-passage detector: one row per second of recording time (see below). |
 | `points_tempNNNN.bin` | 1 | Exists only while recording; the crash-recovery source of the LAZ. |
 
 dMapper reads every `.csv`, `.las` and `.laz` in the folder it is given, so a recording has no other file with those extensions; point it at one scan folder (it holds exactly one LAZ/CSV pair). dMapper does not search subfolders, so `PointCloudDump/` itself has no new recordings for it. A recording interrupted by a kill, crash or power loss is finalized on the next start (or with `--finalize`) inside its scan folder; one of an older build directly in `PointCloudDump/` goes into `recovered_<time>/` with all its files (in place with `--finalize`).
@@ -143,7 +146,8 @@ All format 1 keys are unchanged (including its own `"format_version": 1`, the ve
 
 | Key | Since | Value |
 |---|---|---|
-| `recording_format_version` | 2 | The format: 2, 3 or 4 |
+| `recording_format_version` | 2 | The format: 2, 3, 4 or 5 |
+| `blind_passage` | 5 | The blind-passage detector's settings: `{"enabled", "reading", "voxel_m", "radius_m", "min_neighbours", "flatness_max", "min_pieces", "min_range_m", "max_range_m", "thresholds" ({"on", "off"} or null: readings only), "persist_s", "window_s"}` (`PassageSettingsJson`, `src/domain/passage/blind_passage.h`). |
 | `point_confidence_filter` | 4 | Mid-360S only: the confidence policy used, `off`, `legacy`, `low` or `strict`. |
 | `sensor_model` | 3 | `"unitree_l2"` or `"livox_mid360s"`. |
 | `imu_position_m` | 3 | Only if the sensor knows it (the Mid-360S does, the L2 does not): `[x, y, z]`, the IMU's position relative to the LiDAR origin in m, in the output frame (after the mount), 5 decimals. |
@@ -152,18 +156,57 @@ All format 1 keys are unchanged (including its own `"format_version": 1`, the ve
 | `sdk_version` | 2 | From `getVersionOfSDK` (falls back to `unitree_lidar_sdk_VERSION`, 2.0.4). |
 | `work_mode` | 2 | L2: the value sent with `setLidarWorkMode` (`work_mode` in the settings, default 0). −1 if the sensor has none. |
 
+## `eventsNNNN.tsv` and `passageNNNN.tsv` (from format 5)
+
+The blind-passage detector (openspec `blind-passage-warning`, after dMapper's reference `tools/blind_passage.py`): in a smooth tunnel or a straight corridor no surface faces along the passage, and odometry cannot hold its position along it. During the recording, per 1 s window of recording time (`floor(t)`, `t` the LAZ `gps_time`), it takes that window's points as written to the LAZ (mounted frame, after the point filter), keeps those with `min_range <= |p| <= max_range`, thins them to one centroid per `voxel` cube, makes a centroid a flat piece when the centroids within `radius` (itself included) are at least `min_neighbours` and the smallest eigenvalue of their covariance is at most `flatness_max` of the sum, and sums `S = Σ n nᵀ` over the pieces' normals. Its eigenvalues `l_min <= l_mid <= l_max` say how well the surfaces constrain each direction; the eigenvector of `l_min` (largest component made positive) is the weak axis, in a blind passage its direction. A window with fewer than `min_pieces` pieces has no reading. A blind passage starts when the deciding reading (`l_min` or `ratio` = `l_min / l_max`) stays below `on` for `persist` read windows, and ends when it stays at or above `off` for `persist` read windows; unread or dropped windows neither start, end nor interrupt a run. The settings are in `timingNNNN.json` (`blind_passage`).
+
+The detector runs on its own thread and never changes what is recorded: when it is still busy with a window, the next one waits; a newer one replaces the waiting one, which is logged as `dropped`. Both files are tab-separated with a header line, created with the recording (header only when the detector is off or finds nothing). Each row is written whole when it is made, so a kill or power loss leaves whole rows; a recovered recording keeps them as they are, and a start without an end means "open until the recording stopped". dMapper reads neither (only `.csv`/`.las`/`.laz`).
+
+**`eventsNNNN.tsv`**, one row per start and end:
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `kind` | — | `start` or `end` |
+| `t` | s | Recording time (the LAZ `gps_time` clock): the start of the first window of the persisting run (6 decimals) |
+| `decided_t` | s | When it was decided: the end of the window that completed the persistence |
+| `since` | s | The stretch's start: `t` on a start, the start's `t` on an end |
+| `axis_x`, `axis_y`, `axis_z` | — | The weak axis at `decided_t` (the passage's direction), unit vector in the LAZ frame |
+| `reading` | — | `l_min` or `ratio` |
+| `value` | per reading | The deciding reading at `decided_t` (9 significant digits) |
+| `l_min`, `ratio` | — | Both readings at `decided_t` |
+| `duration` | s | End rows: `t − since`; empty on a start |
+| `note` | — | End rows that ended early: `recording_end` (the recording stopped first; `t` = the end of the last window) or `detector_stopped` (the detector failed); else empty |
+
+These are the values the phone gets in its `blind_passage` / `blind_passage_end` warnings (`docs/phone-protocol.md`).
+
+**`passageNNNN.tsv`**, one row per window with points, in window order:
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `window`, `t` | —, s | `floor(t)` of its points, and its start time |
+| `points` | — | Points of the window |
+| `in_range`, `voxels`, `pieces` | — | Points within the range limits, voxel centroids, flat pieces; empty for a dropped window |
+| `status` | — | `read`, `unread` (fewer than `min_pieces` pieces) or `dropped` (skipped while the detector was busy) |
+| `l_min`, `l_mid`, `l_max` | (voxel-dependent, about pieces) | Eigenvalues of `S` (9 significant digits); empty unless `read` |
+| `ratio` | — | `l_min / l_max`; empty unless `read` |
+| `axis_x`, `axis_y`, `axis_z` | — | The weak axis; empty unless `read` |
+| `blind` | — | 1 inside a blind passage after this window, else 0 |
+| `ms` | ms | The time the window took to compute; empty for a dropped window |
+
+`bin/blind_passage_replay lidarNNNN.laz out_dir` writes the same two files from a LAZ, without dropping windows (its input is the LAZ's 0.1 mm coordinates, the live detector's the unrounded points).
+
 ## `imuNNNN.csv` (unchanged)
 
 Space-separated, with the header `gyroX gyroY gyroZ accX accY accZ imuId timestamp timestampUnix`. Gyro in rad/s and acceleration in g, with the same axis remap as the points. `imuId` is 0. `timestamp` is ns on the sensor's clock with the same zero as the LAZ `gps_time`. `timestampUnix = timestamp + a constant per recording`. Each row is one IMU sample with its own sensor stamp (L2 about 890 Hz, Mid-360S 200 Hz); nothing is resampled. See `docs/imu_lidar_time_alignment.md`.
 
 ## `points_tempNNNN.bin` (crash recovery)
 
-- **Format 4:** as format 3 with the magic `dLptsv4\n`.
-- **Format 3:** a 16-byte header: the magic `dLptsv3\n`, the record size as uint32 (48), and the sensor id as uint32 (`kPointsTempMagic`, `WritePointsTempHeader`, `src/adapters/storage/recording_files.h`). Then raw 48-byte `PointRecord` records (`src/domain/recording/point_record.h`).
+- **Formats 4 and 5:** as format 3 with the magic `dLptsv4\n` / `dLptsv5\n` (`kPointsTempMagicV4` / `kPointsTempMagic`).
+- **Format 3:** a 16-byte header: the magic `dLptsv3\n`, the record size as uint32 (48), and the sensor id as uint32 (`kPointsTempMagicV3`, `WritePointsTempHeader`, `src/adapters/storage/recording_files.h`). Then raw 48-byte `PointRecord` records (`src/domain/recording/point_record.h`).
 - **Format 2:** the same with the magic `dLptsv2\n` and 4 zero bytes in place of the sensor id.
 - **Format 1** (older builds): no header, raw 32-byte records (`PointDLidarV1`).
 
-`DetectPointsTempLayout` (`src/adapters/storage/recording_files.h`) recognises all four. Recovery finishes each leftover as the sensor that recorded it: the profile with the header's sensor id (formats 1 and 2: the L2), whichever sensor the settings choose now; a sensor id the build does not know keeps the temp file. Each becomes a LAZ of the format it was recorded in (format 1: no extra bytes, LASzip `generating_software`; format 2: no `system_identifier`). A trailing partial record is ignored.
+`DetectPointsTempLayout` (`src/adapters/storage/recording_files.h`) recognises all five. Recovery finishes each leftover as the sensor that recorded it: the profile with the header's sensor id (formats 1 and 2: the L2), whichever sensor the settings choose now; a sensor id the build does not know keeps the temp file. Each becomes a LAZ of the format it was recorded in (format 1: no extra bytes, LASzip `generating_software`; format 2: no `system_identifier`). A trailing partial record is ignored.
 
 ## Checking a format 3 recording against format 2
 

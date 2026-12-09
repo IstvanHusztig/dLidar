@@ -2,6 +2,7 @@
 
 #include "application/ports/device_events.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -62,7 +63,7 @@ namespace dlidar
         }
         void OnWarning(const DeviceWarning &w) override
         {
-            Deliver([w](DeviceEvents &c) { c.OnWarning(w); });
+            Deliver([w](DeviceEvents &c) { c.OnWarning(w); }, KeepWarning(w.kind));
         }
         void OnProgress(const DeviceStatus &s) override
         {
@@ -85,21 +86,26 @@ namespace dlidar
             std::shared_ptr<DeviceEvents> channel;
             std::mutex mutex;
             std::condition_variable cv;
-            std::deque<Event> queue;
+            std::deque<std::pair<Event, bool>> queue; // event, never dropped
             bool stop = false, done = false;
             uint64_t dropped = 0;
             std::thread worker;
 
-            void Push(Event e)
+            void Push(Event e, bool keep)
             {
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     if (queue.size() >= kQueueSize)
                     {
-                        queue.pop_front();
-                        dropped++;
+                        // The oldest event that may go; kept ones are a few per minute.
+                        auto victim = std::find_if(queue.begin(), queue.end(), [](const auto &q) { return !q.second; });
+                        if (victim != queue.end())
+                        {
+                            queue.erase(victim);
+                            dropped++;
+                        }
                     }
-                    queue.push_back(std::move(e));
+                    queue.push_back({std::move(e), keep});
                 }
                 cv.notify_one();
             }
@@ -118,7 +124,7 @@ namespace dlidar
                     cv.wait(lock, [&] { return stop || !queue.empty(); });
                     if (queue.empty())
                         break; // stop requested and nothing left
-                    Event e = std::move(queue.front());
+                    Event e = std::move(queue.front().first);
                     queue.pop_front();
                     lock.unlock();
                     try
@@ -164,7 +170,7 @@ namespace dlidar
         // Recursive: a sync channel may publish from inside its callback.
         std::recursive_mutex sync_mutex_;
 
-        void Deliver(const Event &e)
+        void Deliver(const Event &e, bool keep = false)
         {
             {
                 std::lock_guard<std::recursive_mutex> lock(sync_mutex_);
@@ -180,7 +186,7 @@ namespace dlidar
                 }
             }
             for (auto &a : async_)
-                a->Push(e);
+                a->Push(e, keep);
         }
     };
 }

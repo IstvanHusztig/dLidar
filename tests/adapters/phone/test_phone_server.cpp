@@ -882,8 +882,131 @@ void TestScans()
     CHECK(e.find("WARNING: phone: delete of stuck failed: cannot delete stuck: Permission denied") != std::string::npos, "log: failure");
 }
 
+DeviceWarning Passage(bool start, double t, double since)
+{
+    PassageEvent e;
+    e.start = start;
+    e.t = t;
+    e.decided_t = t + 3;
+    e.since = since;
+    e.axis = {0.98, 0.1, 0.05};
+    e.reading = "l_min";
+    e.value = start ? 3.2 : 41;
+    e.l_min = e.value;
+    e.ratio = e.value / 100;
+    if (!start)
+        e.duration = t - since;
+    return {start ? WarningKind::BlindPassage : WarningKind::BlindPassageEnd, start ? "WARNING: blind passage" : "ended", e};
+}
+
+void TestBlindPassage()
+{
+    printf("blind passage: open stretch in status.get, kept out of warnings, never dropped\n");
+    Rig r;
+    FakeConnection c, slow;
+    r.server.OnOpen(c);
+    r.server.OnOpen(slow);
+    DeviceStatus rec = Status(DeviceState::Recording, 3, 300);
+    rec.rec_t = 12.5;
+    rec.passage_monitor = true;
+    r.events.OnState(Status(DeviceState::Preparing));
+    r.events.OnState(rec);
+    r.events.OnWarning({WarningKind::StorageFailed, "ERROR: the reason"});
+    r.events.OnWarning(Passage(true, 10, 10));
+    r.server.OnMailbox();
+    std::vector<Json> v = c.Lines();
+    CHECK(v.size() == 4 && v[3]["event"] == "warning" && v[3]["data"]["kind"] == "blind_passage", "start delivered");
+    if (v.size() == 4)
+    {
+        const Json &p = v[3]["data"]["passage"];
+        CHECK(p["t"] == 10 && p["decided_t"] == 13 && p["since"] == 10 && p["axis"] == Json::array({0.98, 0.1, 0.05}) &&
+                  p["reading"] == "l_min" && p["value"] == 3.2 && p["l_min"] == 3.2 && p["ratio"] == 0.032 &&
+                  !p.contains("duration") && !p.contains("note"),
+              "passage of a start: %s", p.dump().c_str());
+    }
+    r.server.OnBytes(c, "{\"v\":1,\"id\":1,\"cmd\":\"status.get\"}\n");
+    v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"]["blind_passage"]["since"] == 10 && v[0]["result"]["blind_passage_monitor"] == true &&
+              v[0]["result"]["rec_t"] == 12.5,
+          "status.get: open stretch, monitor, rec_t: %s", v.empty() ? "" : v[0].dump().c_str());
+    CHECK(v.size() == 1 && v[0]["result"]["warnings"].size() == 1 && v[0]["result"]["warnings"][0]["kind"] == "storage_failed",
+          "blind passages not in warnings");
+
+    // 20 starts and ends never push the error reason out of the list.
+    for (int i = 0; i < 10; i++)
+    {
+        r.events.OnWarning(Passage(false, 20 + 2 * i, 10));
+        r.events.OnWarning(Passage(true, 21 + 2 * i, 21 + 2 * i));
+    }
+    r.events.OnWarning(Passage(false, 50, 39));
+    r.server.OnMailbox();
+    c.Lines();
+    r.server.OnBytes(c, "{\"v\":1,\"id\":2,\"cmd\":\"status.get\"}\n");
+    v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"]["blind_passage"].is_null() && v[0]["result"]["warnings"].size() == 1,
+          "closed: null, the reason kept");
+
+    // The detector's own failure: logged only, never sent.
+    r.events.OnWarning({WarningKind::BlindPassageFailed, "ERROR: blind passage detector stopped: x"});
+    r.server.OnMailbox();
+    CHECK(c.Lines().empty(), "detector failure not sent");
+
+    // A backlogged client: other warnings dropped, blind passages kept in order.
+    slow.Lines();
+    slow.stalled = true;
+    slow.unread = PhoneServer::kEventBacklogBytes + 1;
+    r.events.OnWarning({WarningKind::StorageSlow, "slow"});
+    r.events.OnWarning(Passage(true, 60, 60));
+    r.events.OnWarning({WarningKind::LensDirty, "dirty"});
+    r.events.OnWarning(Passage(false, 70, 60));
+    r.server.OnMailbox();
+    CHECK(slow.Lines().empty() && !r.server.Drained(), "held while backlogged");
+    slow.stalled = false;
+    slow.unread = 0;
+    r.server.OnWritable(slow);
+    v = slow.Lines();
+    CHECK(v.size() == 2 && v[0]["data"]["kind"] == "blind_passage" && v[0]["data"]["passage"]["t"] == 60 &&
+              v[0].value("dropped", 0) == 2 && v[1]["data"]["kind"] == "blind_passage_end" &&
+              v[1]["data"]["passage"]["duration"] == 10 && v[0]["seq"].get<int>() + 1 == v[1]["seq"].get<int>(),
+          "start then end, the other warnings counted dropped: %s", v.empty() ? "" : v[0].dump().c_str());
+    CHECK(slow.Lines().empty() && r.server.Drained(), "drained");
+
+    // Mailbox overflow: the blind passages survive.
+    c.Lines();
+    for (size_t i = 0; i < Mailbox::kMaxEvents + 50; i++)
+    {
+        if (i == 3)
+            r.events.OnWarning(Passage(true, 80, 80));
+        r.events.OnWarning({WarningKind::StorageSlow, "slow " + std::to_string(i)});
+    }
+    r.server.OnMailbox();
+    v = c.Lines();
+    int starts = 0;
+    for (const Json &j : v)
+        starts += j["event"] == "warning" && j["data"]["kind"] == "blind_passage";
+    CHECK(starts == 1, "the start survives the overflow (%zu events, %d starts, first %s)", v.size(), starts, v.empty() ? "" : v[0].dump().c_str());
+
+    // A new recording clears the open stretch; the progress carries rec_t.
+    r.events.OnState(Status(DeviceState::Preparing));
+    DeviceStatus p = Status(DeviceState::Recording, 1, 100);
+    p.rec_t = 0.75;
+    r.events.OnProgress(p);
+    r.server.OnMailbox();
+    r.clock.now += 2s;
+    r.server.OnWake();
+    v = c.Lines();
+    bool progress = false;
+    for (const Json &j : v)
+        progress = progress || (j["event"] == "progress" && j["data"]["rec_t"] == 0.75);
+    CHECK(progress, "progress with rec_t");
+    r.server.OnBytes(c, "{\"v\":1,\"id\":3,\"cmd\":\"status.get\"}\n");
+    v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"]["blind_passage"].is_null(), "cleared by a new recording");
+}
+
 int main()
 {
+    TestBlindPassage();
     TestLogGet();
     TestWifiCommands();
     TestWifiBadArguments();

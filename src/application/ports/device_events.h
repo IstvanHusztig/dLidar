@@ -1,7 +1,9 @@
 #pragma once
 
+#include "domain/passage/passage_tracker.h"
 #include "domain/timing/time_alignment.h"
 
+#include <optional>
 #include <stdint.h>
 #include <string>
 
@@ -37,6 +39,8 @@ namespace dlidar
         uint64_t points = 0;
         std::string location;  // where the recordings go
         bool last_ok = true;   // the last recording was written completely
+        std::optional<double> rec_t; // s, recording time of the newest point written (none: no points yet)
+        bool passage_monitor = false; // blind passages can be reported (detector on, thresholds set, not failed)
     };
 
     enum class WarningKind
@@ -47,13 +51,23 @@ namespace dlidar
         StorageLowSpace, // the disk is nearly full; the recording was stopped and is saved
         SensorFailed,
         SensorSilent,    // no points during the recording; it was stopped
-        RecordingFailed  // an internal error ended the recording
+        RecordingFailed, // an internal error ended the recording
+        BlindPassage,    // a blind passage started (`passage` set)
+        BlindPassageEnd, // a blind passage ended (`passage` set)
+        BlindPassageFailed // the detector stopped on an error (log only; the recording goes on)
     };
+
+    // Kinds that must reach every phone: never dropped from an event queue.
+    inline bool KeepWarning(WarningKind k)
+    {
+        return k == WarningKind::BlindPassage || k == WarningKind::BlindPassageEnd;
+    }
 
     struct DeviceWarning
     {
         WarningKind kind;
         std::string text; // complete, human-readable message
+        std::optional<PassageEvent> passage{}; // BlindPassage / BlindPassageEnd
     };
 
     // End of a recording: how its IMU times were made.

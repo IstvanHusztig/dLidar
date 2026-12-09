@@ -315,7 +315,7 @@ void TestRecordingIdentity()
         RecordSession session(sensor, storage, events, config);
         CHECK(session.Run(StopToken()), "run failed");
         std::string report = storage.chunks.empty() ? std::string() : storage.chunks.back().timing_report;
-        const std::string head = "{\n  \"recording_format_version\": 4,\n  \"sensor_model\": \"fake_sensor\",\n";
+        const std::string head = "{\n  \"recording_format_version\": 5,\n  \"sensor_model\": \"fake_sensor\",\n";
         CHECK(report.compare(0, head.size(), head) == 0, "%s", report.substr(0, 120).c_str());
         bool has = report.find("\"imu_position_m\"") != std::string::npos;
         CHECK(has == with_position, "imu_position_m present %d, expected %d", has, with_position);
@@ -415,8 +415,85 @@ void TestClockFaultFlushesAutoWarmup()
 }
 } // namespace
 
+// The blind-passage detector sees the written points by recording time; its
+// starts and ends become warnings and log rows, and the chunks are the same
+// as without it.
+void TestBlindPassage()
+{
+    printf("blind passage: warnings, log rows, status, chunks unchanged\n");
+    auto script = [](FakeSensor &s) {
+        for (int i = 0; i < 100; i++) // 10 s of points, a packet every 100 ms
+        {
+            int64_t t = i * 100000000LL;
+            s.AddImu(10 + t, kS0 + t + 2000, (uint32_t)i, 9.80665f, 0.0f);
+            s.AddPoints(20 + t, kS0 + t + 1000, (uint32_t)i, 100);
+        }
+    };
+    auto run = [&](bool detector, MemoryStorage &storage, RecordingEvents &events, DeviceStatus &status) {
+        FakeSensor sensor;
+        script(sensor);
+        SessionConfig c = Config();
+        c.passage.enabled = detector;
+        c.passage.has_thresholds = true;
+        c.passage.on = 10;
+        c.passage.off = 20;
+        c.passage.persist = 2;
+        c.passage_compute = [](const PassageSettings &, int64_t w, const std::vector<PassagePoint> &p) {
+            PassageReading r;
+            r.window = w;
+            r.points = p.size();
+            r.read = true;
+            r.l_min = w >= 4 ? 5 : 30; // blind from window 4 to the end
+            r.l_max = 100;
+            r.ratio = r.l_min / 100;
+            r.axis = {0, 1, 0};
+            return r;
+        };
+        RecordSession session(sensor, storage, events, c);
+        CHECK(session.Run(StopToken()), "run (detector %d)", detector);
+        status = session.Status();
+    };
+    MemoryStorage with, without;
+    RecordingEvents ev_with, ev_without;
+    DeviceStatus st_with, st_without;
+    run(true, with, ev_with, st_with);
+    run(false, without, ev_without, st_without);
+
+    std::vector<PassageWindowRow> rows = with.Windows();
+    CHECK(rows.size() == 10 && rows.front().reading.window == 0 && rows.back().reading.window == 9, "10 windows: %zu", rows.size());
+    std::vector<PassageEvent> pe = with.PassageEvents();
+    CHECK(pe.size() == 2 && pe[0].start && pe[0].t == 4 && pe[0].decided_t == 6 && !pe[1].start &&
+              pe[1].note == "recording_end" && pe[1].t == 10 && pe[1].duration == 6,
+          "start at 4, closed at 10");
+    std::vector<std::string> all = ev_with.Events();
+    auto has = [&](const std::string &prefix) {
+        return std::any_of(all.begin(), all.end(), [&](const std::string &e) { return e.rfind(prefix, 0) == 0; });
+    };
+    CHECK(has("warning:WARNING: blind passage along (0.00, 1.00, 0.00) since 4.0 s") &&
+              has("warning:blind passage ended after 6.0 s (recording_end)"),
+          "warnings published");
+    // The end comes before the files are finished: during finalizing, before idle.
+    auto pos = [&](const std::string &prefix) {
+        return std::find_if(all.begin(), all.end(), [&](const std::string &e) { return e.rfind(prefix, 0) == 0; }) - all.begin();
+    };
+    CHECK(pos("warning:blind passage ended") < pos("state:idle"), "end before idle");
+    CHECK(st_with.passage_monitor && st_with.rec_t && *st_with.rec_t > 9.9 && *st_with.rec_t < 10.0,
+          "status: monitor on, rec_t %.3f", st_with.rec_t ? *st_with.rec_t : -1.0);
+    CHECK(!st_without.passage_monitor && without.Windows().empty(), "disabled: monitor off, no rows");
+    // Chunks equal except the settings in the timing report.
+    std::vector<SensorChunk> a = with.chunks, b = without.chunks;
+    for (SensorChunk &c : a)
+        c.timing_report.clear();
+    for (SensorChunk &c : b)
+        c.timing_report.clear();
+    CHECK(SameChunks(a, b), "the detector changes no recorded byte");
+    CHECK(!with.chunks.empty() && with.chunks.back().timing_report.find("\"blind_passage\": {\"enabled\": true") != std::string::npos,
+          "timing report names the settings");
+}
+
 int main()
 {
+    TestBlindPassage();
     TestClockFaultPreservesPartialChunk();
     TestClockFaultFlushesAutoWarmup();
     TestFullRecording();

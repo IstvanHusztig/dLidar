@@ -247,8 +247,66 @@ void TestFiles()
 }
 } // namespace
 
+// [blind_passage] (openspec blind-passage-warning): dMapper's draft defaults
+// without thresholds, a full section, the test recipe, and every bad value
+// with its line.
+void TestBlindPassage()
+{
+	printf("[blind_passage]\n");
+	DeviceSettings d = DefaultSettings();
+	const dlidar::PassageSettings &p = d.blind_passage;
+	CHECK(p.enabled && p.reading == "l_min" && p.voxel == 0.10 && p.radius == 0.30 && p.min_neighbours == 8 &&
+			  p.flatness_max == 0.05 && p.min_pieces == 50 && p.min_range == 0.5 && p.max_range == 20 && p.persist == 3 &&
+			  !p.has_thresholds,
+		  "draft defaults, no thresholds");
+
+	DeviceSettings s;
+	CHECK(ParseError("[blind_passage]\nenabled = false\nreading = \"ratio\"\nvoxel = 0.05\nradius = 0.2\nmin_neighbours = 6\n"
+					 "flatness_max = 0.04\nmin_pieces = 30\nmin_range = 1\nmax_range = 30\non = 0.1\noff = 0.2\npersist = 4\n",
+					 &s) == "",
+		  "full section");
+	const dlidar::PassageSettings &q = s.blind_passage;
+	CHECK(!q.enabled && q.reading == "ratio" && q.voxel == 0.05 && q.radius == 0.2 && q.min_neighbours == 6 &&
+			  q.flatness_max == 0.04 && q.min_pieces == 30 && q.min_range == 1 && q.max_range == 30 && q.has_thresholds &&
+			  q.on == 0.1 && q.off == 0.2 && q.persist == 4,
+		  "full section values");
+	CHECK(ParseError("[blind_passage]\non = 1000000000\noff = 2000000000\n", &s) == "" && s.blind_passage.has_thresholds &&
+			  s.blind_passage.on == 1e9 && s.blind_passage.off == 2e9,
+		  "the app test recipe");
+	CHECK(ParseError("[phone]\nname = \"x\"\n", &s) == "" && s.blind_passage.enabled && !s.blind_passage.has_thresholds,
+		  "a file without the section keeps the defaults");
+
+	struct Case
+	{
+		const char *text;
+		const char *line;
+		const char *problem;
+	} cases[] = {
+		{"[blind_passage]\non = 0.2\n", ":2:", "on needs off too"},
+		{"[blind_passage]\n# c\noff = 0.2\n", ":3:", "off needs on too"},
+		{"[blind_passage]\non = 0.2\noff = 0.1\n", ":3:", "off must be above on"},
+		{"[blind_passage]\noff = 0.2\non = 0.2\n", ":3:", "off must be above on"},
+		{"[blind_passage]\nmin_range = 25\n", ":2:", "min_range must be below max_range"},
+		{"[blind_passage]\nreading = \"l_max\"\n", ":2:", "\"l_min\" or \"ratio\""},
+		{"[blind_passage]\nvoxel = 0\n", ":2:", "voxel: must be from 0.01 to 1"},
+		{"[blind_passage]\nradius = -1\n", ":2:", "radius: must be from"},
+		{"[blind_passage]\npersist = 0\n", ":2:", "persist: must be from 1 to 600"},
+		{"[blind_passage]\npersist = 2.5\n", ":2:", "must be an integer"},
+		{"[blind_passage]\nmin_pieces = \"50\"\n", ":2:", "must be an integer"},
+		{"[blind_passage]\non = \"low\"\n", ":2:", "on: must be a number"},
+		{"[blind_passage]\nenabled = 1\n", ":2:", "must be"},
+		{"[blind_passage]\nwindow = 2\n", ":2:", "unknown key \"window\" in [blind_passage]"},
+	};
+	for (const Case &c : cases)
+	{
+		std::string e = ParseError(c.text);
+		CHECK(Has(e, c.line) && Has(e, c.problem), "%s -> %s", c.text, e.c_str());
+	}
+}
+
 int main()
 {
+	TestBlindPassage();
 	TestDefaults();
 	TestFullFile();
 	TestUnsupported();

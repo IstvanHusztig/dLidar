@@ -27,6 +27,7 @@ namespace dlidar
     {
         DeviceStatus status;
         std::optional<uint64_t> free_bytes; // empty: unknown
+        std::optional<PassageEvent> blind_passage; // the open blind passage (its start), if any
     };
 
     // The answer to a command that changes the device (openspec

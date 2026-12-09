@@ -35,6 +35,7 @@ namespace dlidar::phone
             StatusView v;
             v.status = last_status_;
             v.free_bytes = api_.Status().free_bytes;
+            v.blind_passage = open_passage_;
             return EncodeStatus(r.id, v, std::vector<DeviceWarning>(warnings_.begin(), warnings_.end()), summary_);
         });
         AddCommand("info.get", {}, [this](Connection &, const Request &r) { return EncodeInfo(r.id, api_.Info()); });
@@ -311,15 +312,30 @@ namespace dlidar::phone
             case Mailbox::Event::State:
                 last_status_ = e.status;
                 if (e.status.state == DeviceState::Preparing)
+                {
                     warnings_.clear(); // a new recording
+                    open_passage_.reset();
+                }
                 break;
             case Mailbox::Event::Progress:
                 last_status_ = e.status;
                 break;
             case Mailbox::Event::Warning:
-                warnings_.push_back(e.warning);
-                if (warnings_.size() > kMaxWarnings)
-                    warnings_.pop_front();
+                // Blind passages are state (status.get blind_passage), not in the
+                // list, so they never push out the reason for an error; the
+                // detector's own failure is for the log only.
+                if (e.warning.kind == WarningKind::BlindPassageFailed)
+                    continue;
+                if (e.warning.kind == WarningKind::BlindPassage && e.warning.passage)
+                    open_passage_ = e.warning.passage;
+                else if (e.warning.kind == WarningKind::BlindPassageEnd)
+                    open_passage_.reset();
+                else
+                {
+                    warnings_.push_back(e.warning);
+                    if (warnings_.size() > kMaxWarnings)
+                        warnings_.pop_front();
+                }
                 break;
             case Mailbox::Event::Summary:
                 summary_ = e.summary;
@@ -357,7 +373,7 @@ namespace dlidar::phone
                 DeviceStatus p = *cl.pending_progress;
                 cl.pending_progress.reset();
                 cl.last_progress = clock_.Now();
-                SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeProgressEvent(seq, d, p.chunks, p.points); });
+                SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeProgressEvent(seq, d, p.chunks, p.points, p.rec_t); });
             }
             SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeStateEvent(seq, d, e.status); });
             return;
@@ -370,6 +386,11 @@ namespace dlidar::phone
             return;
         case Mailbox::Event::Warning:
         case Mailbox::Event::Summary:
+            if (backlogged && e.kind == Mailbox::Event::Warning && KeepWarning(e.warning.kind))
+            {
+                cl.held_passage.push_back(e.warning);
+                return;
+            }
             if (backlogged)
             {
                 cl.dropped++;
@@ -404,6 +425,14 @@ namespace dlidar::phone
             cl.held_state.reset();
             SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeStateEvent(seq, d, s); });
         }
+        // Held blind-passage warnings all go, in order, even past the backlog
+        // limit: a few short lines that must arrive.
+        while (!cl.held_passage.empty())
+        {
+            DeviceWarning w = std::move(cl.held_passage.front());
+            cl.held_passage.pop_front();
+            SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeWarningEvent(seq, d, w); });
+        }
         TrySendProgress(c, cl);
     }
 
@@ -420,7 +449,7 @@ namespace dlidar::phone
         DeviceStatus p = *cl.pending_progress;
         cl.pending_progress.reset();
         cl.last_progress = now;
-        SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeProgressEvent(seq, d, p.chunks, p.points); });
+        SendEvent(c, cl, [&](uint64_t seq, uint64_t d) { return EncodeProgressEvent(seq, d, p.chunks, p.points, p.rec_t); });
     }
 
     void PhoneServer::OnWake()
@@ -434,7 +463,8 @@ namespace dlidar::phone
         if (!mailbox_->Empty())
             return false;
         for (const auto &kv : clients_)
-            if (kv.second.held_state || kv.second.pending_progress || kv.first->Pending() > 0)
+            if (kv.second.held_state || !kv.second.held_passage.empty() || kv.second.pending_progress ||
+                kv.first->Pending() > 0)
                 return false;
         return true;
     }

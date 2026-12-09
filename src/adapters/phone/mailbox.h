@@ -14,7 +14,7 @@ namespace dlidar::phone
     // Device events on their way from the hub's thread to the phone loop
     // (design D5). Pushing never blocks for long: the queue is bounded and a
     // progress replaces a progress at its end. On overflow the oldest event is
-    // dropped and counted, but never the latest state. `wake` runs (on the
+    // dropped and counted, but never the latest state or a blind-passage warning. `wake` runs (on the
     // pushing thread, under the lock) when the first event of a batch
     // arrives; the loop then takes the whole batch.
     class Mailbox
@@ -92,6 +92,8 @@ namespace dlidar::phone
         bool wake_pending_ = false;
         bool closed_ = false;
 
+        // The oldest event that may go: never the latest state, never a
+        // blind-passage warning (a few per minute; KeepWarning).
         void DropOldest()
         {
             size_t last_state = events_.size();
@@ -101,9 +103,14 @@ namespace dlidar::phone
                     last_state = i;
                     break;
                 }
-            size_t victim = last_state == 0 ? 1 : 0;
-            events_.erase(events_.begin() + victim);
-            dropped_++;
+            for (size_t i = 0; i < events_.size(); i++)
+            {
+                if (i == last_state || (events_[i].kind == Event::Warning && KeepWarning(events_[i].warning.kind)))
+                    continue;
+                events_.erase(events_.begin() + i);
+                dropped_++;
+                return;
+            }
         }
     };
 

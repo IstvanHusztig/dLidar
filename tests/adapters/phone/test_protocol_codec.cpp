@@ -140,6 +140,24 @@ void TestResponses()
               r["location"] == "/home/pi/PointCloudDump/",
           "status fields");
     CHECK(r["free_bytes"].is_null() && r["warnings"] == Json::array() && r["summary"].is_null(), "unknown free, none");
+    CHECK(r["rec_t"].is_null() && r["blind_passage"].is_null() && r["blind_passage_monitor"] == false,
+          "no recording time, no blind passage, not monitoring");
+    v.status.rec_t = 12.25;
+    v.status.passage_monitor = true;
+    v.blind_passage = PassageEvent{};
+    v.blind_passage->t = 10;
+    v.blind_passage->decided_t = 13;
+    v.blind_passage->since = 10;
+    v.blind_passage->axis = {1, 0, 0};
+    v.blind_passage->reading = "l_min";
+    j = Check(EncodeStatus(2, v, {}, std::nullopt), "status with a blind passage");
+    r = j["result"];
+    CHECK(r["rec_t"] == 12.25 && r["blind_passage_monitor"] == true && r["blind_passage"]["since"] == 10 &&
+              r["blind_passage"]["axis"] == Json::array({1.0, 0.0, 0.0}) && !r["blind_passage"].contains("duration"),
+          "status blind passage: %s", r.dump().c_str());
+    v.status.rec_t.reset();
+    v.status.passage_monitor = false;
+    v.blind_passage.reset();
 
     v.free_bytes = 64ull << 30;
     RecordingSummary s;
@@ -184,6 +202,37 @@ void TestEvents()
 
     j = Check(EncodeProgressEvent(2, 5, 9, 1234), "progress");
     CHECK(j["seq"] == 2 && j["dropped"] == 5 && j["data"]["chunks"] == 9 && j["data"]["points"] == 1234, "progress");
+    CHECK(j["data"]["rec_t"].is_null(), "progress without points: rec_t null");
+    j = Check(EncodeProgressEvent(2, 0, 9, 1234, 61.5), "progress with rec_t");
+    CHECK(j["data"]["rec_t"] == 61.5, "progress rec_t");
+
+    PassageEvent start;
+    start.t = 12;
+    start.decided_t = 15;
+    start.since = 12;
+    start.axis = {0.98, 0.1, 0.05};
+    start.reading = "l_min";
+    start.value = 3.2;
+    start.l_min = 3.2;
+    start.ratio = 0.004;
+    std::string line = EncodeWarningEvent(7, 0, {WarningKind::BlindPassage, "WARNING: blind passage along (0.98, 0.10, 0.05) since 12.0 s", start});
+    CHECK(line == "{\"event\":\"warning\",\"seq\":7,\"data\":{\"kind\":\"blind_passage\",\"text\":\"WARNING: blind passage "
+                  "along (0.98, 0.10, 0.05) since 12.0 s\",\"passage\":{\"t\":12.0,\"decided_t\":15.0,\"since\":12.0,"
+                  "\"axis\":[0.98,0.1,0.05],\"reading\":\"l_min\",\"value\":3.2,\"l_min\":3.2,\"ratio\":0.004}}}\n",
+          "blind_passage line: %s", line.c_str());
+    PassageEvent end = start;
+    end.start = false;
+    end.t = 20;
+    end.decided_t = 23;
+    end.value = 41;
+    end.l_min = 41;
+    end.ratio = 0.12;
+    end.duration = 8;
+    end.note = "recording_end";
+    j = Check(EncodeWarningEvent(8, 0, {WarningKind::BlindPassageEnd, "blind passage ended after 8.0 s", end}), "end");
+    CHECK(j["data"]["kind"] == "blind_passage_end" && j["data"]["passage"]["duration"] == 8 &&
+              j["data"]["passage"]["since"] == 12 && j["data"]["passage"]["note"] == "recording_end",
+          "blind_passage_end: %s", j.dump().c_str());
 
     j = Check(EncodeWarningEvent(3, 0, {WarningKind::StorageSlow, "chunks pile up"}), "warning");
     CHECK(j["event"] == "warning" && j["data"]["kind"] == "storage_slow" && j["data"]["text"] == "chunks pile up",
@@ -205,11 +254,13 @@ void TestEvents()
 void TestWarningKinds()
 {
     printf("every WarningKind named\n");
-    const WarningKind kinds[] = {WarningKind::LensDirty,     WarningKind::StorageFailed, WarningKind::StorageSlow,
-                                 WarningKind::StorageLowSpace, WarningKind::SensorFailed, WarningKind::SensorSilent,
-                                 WarningKind::RecordingFailed};
-    const char *names[] = {"lens_dirty",    "storage_failed", "storage_slow",    "storage_low_space",
-                           "sensor_failed", "sensor_silent",  "recording_failed"};
+    const WarningKind kinds[] = {WarningKind::LensDirty,       WarningKind::StorageFailed, WarningKind::StorageSlow,
+                                 WarningKind::StorageLowSpace, WarningKind::SensorFailed,  WarningKind::SensorSilent,
+                                 WarningKind::RecordingFailed, WarningKind::BlindPassage,  WarningKind::BlindPassageEnd,
+                                 WarningKind::BlindPassageFailed};
+    const char *names[] = {"lens_dirty",       "storage_failed", "storage_slow",      "storage_low_space",
+                           "sensor_failed",    "sensor_silent",  "recording_failed",  "blind_passage",
+                           "blind_passage_end", "blind_passage_failed"};
     for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
         CHECK(std::string(WarningKindName(kinds[i])) == names[i], "%s", names[i]);
 }
@@ -235,6 +286,12 @@ void TestTextAndLimits()
     RecordingSummary s;
     s.decision = long_text;
     s.stats.imu_in = UINT64_MAX;
+    v.status.rec_t = 1e9;
+    v.status.passage_monitor = true;
+    v.blind_passage = PassageEvent{};
+    v.blind_passage->reading = "ratio";
+    v.blind_passage->note = "detector_stopped";
+    v.blind_passage->value = v.blind_passage->l_min = v.blind_passage->ratio = 1.0 / 3;
     j = Check(EncodeStatus(kMaxId, v, ws, s), "largest status");
     CHECK(j["result"]["warnings"].size() == 16, "all 16 warnings kept");
     CHECK(Json::parse(EncodeWarningEvent(1, 0, ws[0]))["data"]["text"].get<std::string>().size() <= 512,

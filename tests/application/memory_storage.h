@@ -4,6 +4,7 @@
 #include "application/ports/recording_storage.h"
 
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
@@ -56,13 +57,44 @@ namespace dlidar::test
         }
         bool RecoverLeftovers(bool) override { return true; }
         std::string Location() const override { return location_; }
+        std::unique_ptr<PassageLog> OpenPassageLog() override { return std::make_unique<Log>(*this); }
+
+        // The blind-passage log's rows, in order (any thread).
+        std::vector<PassageWindowRow> Windows() const
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return windows_;
+        }
+        std::vector<PassageEvent> PassageEvents() const
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return passage_events_;
+        }
 
         // Read after the recording finished.
         int opens = 0, closes = 0, appends = 0, room_checks = 0;
         std::vector<SensorChunk> chunks;
 
     private:
-        std::mutex mutex_;
+        struct Log : PassageLog
+        {
+            explicit Log(MemoryStorage &s) : s(s) {}
+            MemoryStorage &s;
+            void AppendWindow(const PassageWindowRow &row) override
+            {
+                std::lock_guard<std::mutex> lock(s.mutex_);
+                s.windows_.push_back(row);
+            }
+            void AppendEvent(const PassageEvent &e) override
+            {
+                std::lock_guard<std::mutex> lock(s.mutex_);
+                s.passage_events_.push_back(e);
+            }
+        };
+
+        mutable std::mutex mutex_;
         std::string location_ = "memory";
+        std::vector<PassageWindowRow> windows_;
+        std::vector<PassageEvent> passage_events_;
     };
 }

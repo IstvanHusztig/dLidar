@@ -40,6 +40,7 @@ namespace dlidar
             : sensor_(sensor), storage_(storage), events_(events), config_(config), process_stop_(process_stop)
         {
             status_.location = storage_.Location();
+            status_.passage_monitor = PassageMonitorOn(config_.passage);
             worker_ = std::thread([this] { WorkerLoop(); });
         }
 
@@ -75,6 +76,7 @@ namespace dlidar
                 status_.state = DeviceState::Preparing;
                 status_.chunks = 0;
                 status_.points = 0;
+                status_.rec_t.reset();
             }
             cv_.notify_all();
             return true;

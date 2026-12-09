@@ -75,7 +75,8 @@ namespace dlidar::phone
     // Events: `dropped` > 0 adds "dropped".
     std::string EncodeStateEvent(uint64_t seq, uint64_t dropped, const DeviceStatus &status);
     std::string EncodeWarningEvent(uint64_t seq, uint64_t dropped, const DeviceWarning &warning);
-    std::string EncodeProgressEvent(uint64_t seq, uint64_t dropped, int chunks, uint64_t points);
+    std::string EncodeProgressEvent(uint64_t seq, uint64_t dropped, int chunks, uint64_t points,
+                                    std::optional<double> rec_t = std::nullopt);
     std::string EncodeSummaryEvent(uint64_t seq, uint64_t dropped, const RecordingSummary &summary);
     // The later result of request `op` (specs/phone-api "Results that come
     // later"): `result_json` is the compact result object.

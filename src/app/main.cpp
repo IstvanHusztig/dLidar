@@ -132,6 +132,7 @@ int main(int argc, char *argv[])
 	config.timing.mode = imu_time ? *imu_time : settings.imu_time;
 	config.setup.mount = settings.Mount(); // a proper rotation (checked by the settings)
 	config.target_chunks = 0; // no limit: a recording ends on a stop, a failure or low disk space
+	config.passage = settings.blind_passage; // the blind-passage detector (openspec blind-passage-warning)
 
 	// A recording that was killed or lost power is finalized first: inside
 	// its scan folder, or (older builds' flat files) into its own
