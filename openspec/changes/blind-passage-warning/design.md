@@ -61,7 +61,7 @@
 
 8. **Settings:** `[blind_passage]` in `src/app/settings.h`, validated (`off > on`, positive sizes, `min_range < max_range`, `persist >= 1`), into `SessionConfig::passage`.
    - `enabled` defaults to true.
-   - Until dMapper's frozen values arrived (2026-12-09, af54017c: the same window values, plus `on` 50, `off` 100, `persist` 5 and the 30 s `limit`, now the shipped defaults), the numbers were its drafts: `voxel = 0.10`, `radius = 0.30`, `min_neighbours = 8`, `flatness_max = 0.05`, `min_pieces = 50`, `min_range = 0.5`, `max_range = 20`, `persist = 3`, `reading = "l_min"`. `on` and `off` stay unset in the defaults: with no thresholds the scanner logs readings and sends no events. The frozen values replace the drafts in one commit.
+   - Until dMapper's frozen values arrived (2026-12-09, af54017c: the same window values, plus `on` 50, `off` 100, `persist` 5 and the 30 s `limit`, now the shipped defaults), the numbers were its drafts: `voxel = 0.10`, `radius = 0.30`, `min_neighbours = 8`, `flatness_max = 0.05`, `min_pieces = 50`, `min_range = 0.5`, `max_range = 20`, `persist = 3`, `reading = "l_min"`. `on` and `off` stayed unset in the defaults: with no thresholds the scanner logged readings and sent no events. The frozen values replaced the drafts (commits 4394784 and 7edf871).
 
 9. **Replay paths stay deterministic.** `bin/replay_capture`, which `tools/golden_replay.sh` uses, disables the detector unless `--blind-passage` is given, so golden runs never contain machine-dependent timing columns. `bin/blind_passage_replay` (`src/app/`, on the same domain code) reads a LAZ through a new `laz_reader.cpp` in the storage adapter. It is the only other LASzip user next to `laz_encoder.cpp`.
 
