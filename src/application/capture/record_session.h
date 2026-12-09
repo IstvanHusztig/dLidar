@@ -89,8 +89,11 @@ namespace dlidar
                 {
                     // The sensor's own fault first, then the failure naming it.
                     HealthMonitor().Report(sensor_.Health(), events_);
+                    std::string why = sensor_.StartFailure();
                     events_.OnWarning({WarningKind::SensorFailed,
-                                       "ERROR: the sensor did not start." + HealthMonitor::FaultText(sensor_)});
+                                       (why.empty() ? std::string("ERROR: the sensor did not start.")
+                                                    : "ERROR: the sensor did not start: " + why) +
+                                           HealthMonitor::FaultText(sensor_)});
                 }
                 else if (!stop.StopRequested())
                 {

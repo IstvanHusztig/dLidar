@@ -50,7 +50,7 @@
   Verify: each names format 6 and the command where it lists the others.
 - [x] 6.2 Run ctest. Verify: all tests pass.
 - [ ] 6.3 Run a live test on the dev board: a recording over the local socket, then `scans.summary` for it and for an older scan. Verify: the answers match the files.
-- [ ] 6.4 Run the architecture review. Verify: PASS recorded for the final commit.
+- [x] 6.4 Run the architecture review. Verify: PASS recorded for the final commit.
 
 ## Workflow follow-up
 

@@ -237,6 +237,34 @@ void TestTracker()
         CHECK(line && line->rfind("ERROR: Mid-360S state idle", 0) == 0, "%s", line ? line->c_str() : "no line");
     }
 
+    // Warnings for the phone: a warning code other than 0x0401, once per appearance.
+    {
+        LivoxHealthTracker w;
+        CHECK(ParseStatusJson(StatusJson(2, 5598, kLinkHms).c_str(), s), "link only");
+        w.Update(s);
+        CHECK(!w.Health()->warning && w.Health()->warning_generation == 0, "0x0401 is journal-only");
+        std::string dirty = "        67174402,\n        17039362,\n        0,\n        0,\n        0,\n        0,\n"
+                            "        0,\n        0"; // 0x04010002, 0x01040002
+        CHECK(ParseStatusJson(StatusJson(1, 5600, dirty).c_str(), s), "window dirty");
+        line = w.Update(s);
+        CHECK(line && line->rfind("WARNING: Mid-360S state sampling", 0) == 0 &&
+                  line->find("warning 0x0104 window dirty, point cloud less reliable: clean the window") != std::string::npos,
+              "%s", line ? line->c_str() : "no line");
+        CHECK(w.Health()->warning && !w.Health()->fault && w.Health()->warning_generation == 1, "a warning, generation 1");
+        CHECK(ParseStatusJson(StatusJson(2, 5600, dirty).c_str(), s), "still dirty");
+        w.Update(s);
+        CHECK(w.Health()->warning && w.Health()->warning_generation == 1, "held: the same generation");
+        CHECK(ParseStatusJson(StatusJson(2, 5600, kLinkHms).c_str(), s), "cleaned");
+        w.Update(s);
+        CHECK(!w.Health()->warning && w.Health()->warning_generation == 1, "cleaned: no warning");
+        CHECK(ParseStatusJson(StatusJson(2, 5600, dirty).c_str(), s), "dirty again");
+        w.Update(s);
+        CHECK(w.Health()->warning && w.Health()->warning_generation == 2, "back: a new generation");
+        LivoxHealthTracker start;
+        start.Update(s);
+        CHECK(start.Health()->warning && start.Health()->warning_generation == 1, "held at the first status: new");
+    }
+
     // The first status of a healthy sensor: a line without a prefix, no fault.
     LivoxHealthTracker fresh;
     CHECK(ParseStatusJson(StatusJson(1, 5000, kNoHms).c_str(), s), "sampling");

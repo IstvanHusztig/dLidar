@@ -50,5 +50,26 @@
   - a short recording logs the first status line (state, temperature, no fault, or the 0x0401 warning);
   - unplugging the sensor's Ethernet during a recording gives the `sensor_silent` error as today, with a `WARNING:` 0x0401 line after reconnecting;
   - if the battery can be run low safely, a start with the voltage fault names 0x0116 (otherwise the start error is verified only by the unit tests)
-- [ ] 4.4 Architecture review (architecture-reviewer agent) passes for the commit
+- [x] 4.4 Architecture review (architecture-reviewer agent) passes for the commit
 - [ ] 4.5 Tell the app agent the new kind `sensor_fault` (the app decides how to show it)
+
+## 5. Warnings and start causes to the phone (added after the live test)
+
+- [x] 5.1 Port and core:
+  - `SensorHealth.warning` and `warning_generation`;
+  - `WarningKind::SensorWarning` (`"sensor_warning"`, level Warning, appended last);
+  - `HealthMonitor` raises it once per new warning generation, not together with `sensor_fault`;
+  - `LidarSensor::StartFailure()`;
+  - `RecordSession`'s `sensor_failed` text with the reason
+- [x] 5.2 `DeferredSensor`: the open function takes `std::string &why`; it keeps the open failure or the sensor's `StartFailure()` after the reset; `sensor_factory.cpp` passes `why`
+- [x] 5.3 Livox:
+  - the HMS table's journal-only flag (0x0401);
+  - the tracker's `warning` and `warning_generation`;
+  - `LiveLivoxSource` start failure reasons;
+  - `Open(config, why)` with the `getifaddrs` check for the host address
+- [x] 5.4 Tests:
+  - `HealthMonitor` (warning once, fault wins, 0x0401 none);
+  - `RecordSession` (`sensor_warning` row with level warning; start reason text; no reason → today's text);
+  - `DeferredSensor` (an open failure's `why`, the sensor's `StartFailure` after the reset);
+  - `livox_health` (warning generation, journal-only code)
+- [ ] 5.5 Docs (phone-protocol warning kinds and levels, recording-format kinds, livox_mid360s, architecture, manual, CLAUDE.md), the app message, build, ctest, golden replay, review, and a live check: the cable out at the start, and the unplug during a recording

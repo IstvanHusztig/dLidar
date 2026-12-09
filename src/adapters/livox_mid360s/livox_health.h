@@ -58,7 +58,10 @@ namespace dlidar::livox
         // journal line when the work state or the set of non-zero codes
         // changed, or for the first status: "ERROR: " while an error/fatal code
         // or the error state is held, "WARNING: " for a warning code that is
-        // new in it, else no prefix.
+        // new in it, else no prefix. Health(): `fault` (an error/fatal code or
+        // the error state; `generation` counts new ones up) and `warning` (a
+        // warning code other than the journal-only 0x0401;
+        // `warning_generation` counts new ones up).
         std::optional<std::string> Update(const LivoxStatus &status);
         std::optional<SensorHealth> Health() const; // none before the first status
         bool HasStatus() const;

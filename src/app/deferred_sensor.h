@@ -13,7 +13,8 @@
 class DeferredSensor : public dlidar::LidarSensor
 {
 public:
-    using Open = std::function<std::unique_ptr<dlidar::LidarSensor>()>;
+    // Opens the sensor; on failure nullptr, with the reason in `why` if known.
+    using Open = std::function<std::unique_ptr<dlidar::LidarSensor>(std::string &why)>;
     explicit DeferredSensor(Open open) : open_(std::move(open)) {}
 
     bool Prepare(const dlidar::StopToken &stop) override
@@ -21,9 +22,10 @@ public:
         Stop();
         sensor_.reset();
         last_health_.reset();
+        start_failure_.clear();
         if (stop.StopRequested())
             return true;
-        sensor_ = open_();
+        sensor_ = open_(start_failure_);
         if (!sensor_)
             return false;
         stopped_ = false;
@@ -32,6 +34,7 @@ public:
         Stop();
         // The sensor goes, its last health report stays: the start error names it.
         last_health_ = sensor_->Health();
+        start_failure_ = sensor_->StartFailure();
         sensor_.reset();
         return false;
     }
@@ -48,6 +51,7 @@ public:
     std::optional<float> LensDirtiness() override { return sensor_->LensDirtiness(); }
     dlidar::PacketDiagnostics *Diagnostics() override { return sensor_->Diagnostics(); }
     std::optional<dlidar::SensorHealth> Health() override { return sensor_ ? sensor_->Health() : last_health_; }
+    std::string StartFailure() override { return sensor_ ? sensor_->StartFailure() : start_failure_; }
     void Stop() override
     {
         if (sensor_ && !stopped_)
@@ -62,4 +66,5 @@ private:
     std::unique_ptr<dlidar::LidarSensor> sensor_;
     bool stopped_ = true;
     std::optional<dlidar::SensorHealth> last_health_;
+    std::string start_failure_;
 };

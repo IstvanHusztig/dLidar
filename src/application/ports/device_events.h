@@ -55,7 +55,8 @@ namespace dlidar
         BlindPassage,    // a blind passage started (`passage` set)
         BlindPassageEnd, // a blind passage ended (`passage` set)
         BlindPassageFailed, // the detector stopped on an error (log only; the recording goes on)
-        SensorFault         // the sensor reports a fault of its own (openspec livox-diagnostics)
+        SensorFault,        // the sensor reports a fault of its own (openspec livox-diagnostics)
+        SensorWarning       // the sensor reports a warning of its own (openspec livox-diagnostics)
     };
 
     // A kind's stable name: the phone protocol's `kind` and the events file's
@@ -75,6 +76,7 @@ namespace dlidar
         case WarningKind::BlindPassageEnd: return "blind_passage_end";
         case WarningKind::BlindPassageFailed: return "blind_passage_failed";
         case WarningKind::SensorFault: return "sensor_fault";
+        case WarningKind::SensorWarning: return "sensor_warning";
         }
         return "unknown";
     }
@@ -82,7 +84,7 @@ namespace dlidar
     // The kind with that name, if any.
     inline std::optional<WarningKind> WarningKindFromName(const std::string &name)
     {
-        for (int i = 0; i <= (int)WarningKind::SensorFault; i++)
+        for (int i = 0; i <= (int)WarningKind::SensorWarning; i++)
             if (name == WarningKindName((WarningKind)i))
                 return (WarningKind)i;
         return std::nullopt;
@@ -112,6 +114,7 @@ namespace dlidar
         case WarningKind::StorageLowSpace:
         case WarningKind::BlindPassage:
         case WarningKind::BlindPassageEnd:
+        case WarningKind::SensorWarning:
             break;
         }
         return WarningLevel::Warning;

@@ -36,7 +36,7 @@ std::vector<dlidar::RecordingProfile> AllProfiles()
 	return {dlidar::l2::kRecordingProfile, dlidar::livox::kRecordingProfile};
 }
 
-std::unique_ptr<dlidar::LidarSensor> OpenSensor(const DeviceSettings &settings)
+std::unique_ptr<dlidar::LidarSensor> OpenSensor(const DeviceSettings &settings, std::string &why)
 {
 	switch (settings.sensor)
 	{
@@ -67,7 +67,7 @@ std::unique_ptr<dlidar::LidarSensor> OpenSensor(const DeviceSettings &settings)
 		livox.imu_rate_hz = s.imu_rate_hz;
 		livox.imu_accel_range_g = s.imu_accel_range_g;
 		livox.imu_gyro_range_dps = s.imu_gyro_range_dps;
-		std::unique_ptr<dlidar::livox::LiveLivoxSource> source = dlidar::livox::LiveLivoxSource::Open(livox);
+		std::unique_ptr<dlidar::livox::LiveLivoxSource> source = dlidar::livox::LiveLivoxSource::Open(livox, &why);
 		if (!source)
 			return nullptr;
 		return std::make_unique<dlidar::LivoxMid360sSensor>(std::move(source), s.drop_low_confidence,
@@ -75,6 +75,7 @@ std::unique_ptr<dlidar::LidarSensor> OpenSensor(const DeviceSettings &settings)
             s.confidence_policy == "strict" ? dlidar::livox::ConfidencePolicy::Strict : dlidar::livox::ConfidencePolicy::Legacy);
 	}
 	default:
+		why = std::string("the sensor ") + SensorKindName(settings.sensor) + " is not supported by this build";
 		std::cerr << "The sensor " << SensorKindName(settings.sensor) << " is not supported by this build." << std::endl;
 		return nullptr;
 	}

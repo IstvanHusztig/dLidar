@@ -36,7 +36,20 @@ The cause was an almost empty battery. It took a packet capture to find it, whic
   - Codes at the warning and info levels go only to the journal.
   - A failed start raises `sensor_fault` before `sensor_failed` (the start writes no files, so it reaches only the phone and the journal).
   - The app decides how to show it.
-- **A sensor-neutral port.** `LidarSensor` gains an optional, non-blocking health reading: whether the sensor reports a fault, and a text describing it. The core checks it the way it checks lens dirtiness. The L2 and the replay sources report nothing, so their recordings do not change.
+- **New warning kind `sensor_warning` (level `warning`), added after the live test at the user's request: "this kind of errors and warnings need to be communicated with the mobile app".**
+  - It reaches the phone once per recording for each warning code the sensor reports: window dirty (0x0104), temperature (0x0102, 0x0103, 0x0201), time sync and the others in Livox's table.
+  - It is kept in the scan's events and summary like every warning.
+  - 0x0401 ("link was down, now recovered") stays journal-only. The sensor keeps it from every power-up, so it would fire on every recording and tell nothing.
+  - Info codes and normal state changes stay journal-only.
+- **The start error names its cause.** `sensor_failed` says why the start failed, not just that it failed. Examples:
+  - the Pi has no address on the sensor's network (cable out or link down);
+  - no Mid-360S found within 10 s;
+  - no packet for 10 s;
+  - no Cartesian points within 60 s;
+  - not a Mid-360S.
+
+  A sensor without a reason keeps today's text.
+- **A sensor-neutral port.** `LidarSensor` gains an optional, non-blocking health reading: whether the sensor reports a fault or a warning, and a text describing it. It also gains the reason for its last failed start. The core checks it the way it checks lens dirtiness. The L2 and the replay sources report nothing, so their recordings do not change.
 - **Output bytes.** No recorded byte of the LAZ, the IMU CSV or any other file changes. The recording format version stays 6, because `sensor_fault` is only a new value in the events file's `kind` column. Golden replays stay identical, since replays have no status messages. dMapper is not affected: it reads only `.csv`/`.las`/`.laz`.
 - **Not in this change: the sensor's own log** (`LivoxLidarStartLogger`).
   - Livox-SDK2 1.5.2 supports only the real-time log, not the exception log.

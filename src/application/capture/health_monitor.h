@@ -12,8 +12,11 @@ namespace dlidar
     // The sensor's own fault reports during a recording (openspec
     // livox-diagnostics): reads LidarSensor::Health() at most every `interval`
     // of host time (the first time right away) and raises one SensorFault
-    // warning per new fault (a generation not seen before, with `fault` set).
-    // Never stops the recording; the silence watchdog does that.
+    // warning per new fault (a generation not seen before, with `fault` set)
+    // and one SensorWarning per new warning (`warning_generation`, with
+    // `warning` set) unless it raises SensorFault for the same reading (whose
+    // text holds every code). Never stops the recording; the silence watchdog
+    // does that.
     class HealthMonitor
     {
     public:
@@ -28,15 +31,26 @@ namespace dlidar
             Report(sensor.Health(), events);
         }
 
-        // Raises the warning for `health` if it is a fault this monitor has not
-        // reported yet.
+        // Raises the warning for `health` if it is a fault or a warning this
+        // monitor has not reported yet.
         void Report(const std::optional<SensorHealth> &health, DeviceEvents &events)
         {
-            if (!health || !health->fault || (reported_ && health->generation == generation_))
+            if (!health)
                 return;
-            reported_ = true;
-            generation_ = health->generation;
-            events.OnWarning({WarningKind::SensorFault, "ERROR: the sensor reports a fault: " + health->text});
+            bool new_warning = health->warning && (!warned_ || health->warning_generation != warning_generation_);
+            if (new_warning)
+            {
+                warned_ = true;
+                warning_generation_ = health->warning_generation;
+            }
+            if (health->fault && (!reported_ || health->generation != generation_))
+            {
+                reported_ = true;
+                generation_ = health->generation;
+                events.OnWarning({WarningKind::SensorFault, "ERROR: the sensor reports a fault: " + health->text});
+            }
+            else if (new_warning)
+                events.OnWarning({WarningKind::SensorWarning, "WARNING: the sensor reports: " + health->text});
         }
 
         // " The sensor reports: <text>" when the sensor reports a fault, else
@@ -55,5 +69,7 @@ namespace dlidar
         std::chrono::steady_clock::time_point last_{};
         bool reported_ = false;
         uint64_t generation_ = 0;
+        bool warned_ = false;
+        uint64_t warning_generation_ = 0;
     };
 }

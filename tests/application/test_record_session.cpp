@@ -333,6 +333,94 @@ void TestHealthMonitor()
     CHECK(HealthMonitor::FaultText(sensor).empty(), "no fault, no text");
 }
 
+void TestHealthMonitorWarnings()
+{
+    printf("health: one warning per new sensor warning; a fault wins\n");
+    FakeSensor sensor;
+    RecordingEvents events;
+    HealthMonitor health(std::chrono::milliseconds(0));
+    auto t = std::chrono::steady_clock::now();
+    SensorHealth h;
+    h.text = "dirty window";
+    h.warning = true;
+    h.warning_generation = 1;
+    sensor.health = h;
+    health.Check(sensor, t, events);
+    health.Check(sensor, t, events); // the same warning
+    h.text = "dirty window, fault";
+    h.fault = true;
+    h.generation = 1;
+    h.warning_generation = 2; // a new warning with a new fault: only the fault
+    sensor.health = h;
+    health.Check(sensor, t, events);
+    h.text = "dirty window, fault, hot";
+    h.warning_generation = 3; // a new warning, the same fault
+    sensor.health = h;
+    health.Check(sensor, t, events);
+    h.warning = false;
+    h.warning_generation = 4; // counted up but nothing held: nothing to say
+    sensor.health = h;
+    health.Check(sensor, t, events);
+    std::vector<std::string> e = events.Events();
+    CHECK((e == std::vector<std::string>{"warning:WARNING: the sensor reports: dirty window",
+                                         "warning:ERROR: the sensor reports a fault: dirty window, fault",
+                                         "warning:WARNING: the sensor reports: dirty window, fault, hot"}),
+          "%zu warnings", e.size());
+}
+
+void TestStartFailureReason()
+{
+    printf("a failed start names its cause\n");
+    for (int with_fault = 0; with_fault < 2; with_fault++)
+    {
+        FakeSensor sensor;
+        sensor.prepare_ok = false;
+        sensor.start_failure = "this computer has no address 192.168.1.5 on the sensor's network: is the sensor's "
+                               "Ethernet cable plugged in?";
+        if (with_fault)
+            sensor.health = SensorHealth{true, "state error", 1};
+        MemoryStorage storage;
+        RecordingEvents events;
+        RecordSession session(sensor, storage, events, Config());
+        CHECK(!session.Run(StopToken()), "run reported success");
+        std::vector<std::string> e = events.Events();
+        std::string expected = "warning:ERROR: the sensor did not start: this computer has no address 192.168.1.5 on "
+                               "the sensor's network: is the sensor's Ethernet cable plugged in?" +
+                               std::string(with_fault ? " The sensor reports: state error" : "");
+        CHECK(std::count(e.begin(), e.end(), expected) == 1, "the reason%s", with_fault ? " and the fault" : "");
+        CHECK(storage.opens == 0, "no files");
+    }
+}
+
+void TestSensorWarningDuringRecording()
+{
+    printf("a sensor warning during a recording: one row with level warning\n");
+    FakeSensor sensor;
+    Script(sensor);
+    sensor.on_poll = [&sensor](int n) {
+        if (n == 100)
+        {
+            SensorHealth h;
+            h.text = "state sampling; warning 0x0104 window dirty, point cloud less reliable: clean the window";
+            h.warning = true;
+            h.warning_generation = 1;
+            sensor.health = h;
+        }
+    };
+    MemoryStorage storage;
+    RecordingEvents events;
+    SessionConfig config = Config();
+    config.health_check_interval = std::chrono::milliseconds(0);
+    RecordSession session(sensor, storage, events, config);
+    CHECK(session.Run(StopToken()), "run");
+    std::vector<MemoryStorage::EventRow> rows = storage.EventRows();
+    CHECK(rows.size() == 1 && rows[0].warning.kind == WarningKind::SensorWarning && rows[0].t && *rows[0].t > 0 &&
+              rows[0].warning.text == "WARNING: the sensor reports: state sampling; warning 0x0104 window dirty, point "
+                                      "cloud less reliable: clean the window" &&
+              std::string(LevelName(Level(rows[0].warning.kind))) == "warning",
+          "one sensor_warning row (%zu rows)", rows.size());
+}
+
 void TestSensorFaultAtStart()
 {
     printf("a failed start names the sensor's fault; no files\n");
@@ -720,6 +808,9 @@ int main()
     TestSensorSilentAfterFault();
     TestHealthMonitor();
     TestSensorFaultAtStart();
+    TestHealthMonitorWarnings();
+    TestStartFailureReason();
+    TestSensorWarningDuringRecording();
     TestSensorFaultDuringRecording();
     // Reset detection now stops immediately; covered by TestClockFaultPreservesPartialChunk.
     TestLensMonitor();

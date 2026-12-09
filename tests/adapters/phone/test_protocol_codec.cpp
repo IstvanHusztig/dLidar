@@ -257,13 +257,13 @@ void TestWarningKinds()
     const WarningKind kinds[] = {WarningKind::LensDirty,       WarningKind::StorageFailed, WarningKind::StorageSlow,
                                  WarningKind::StorageLowSpace, WarningKind::SensorFailed,  WarningKind::SensorSilent,
                                  WarningKind::RecordingFailed, WarningKind::BlindPassage,  WarningKind::BlindPassageEnd,
-                                 WarningKind::BlindPassageFailed, WarningKind::SensorFault};
+                                 WarningKind::BlindPassageFailed, WarningKind::SensorFault, WarningKind::SensorWarning};
     const char *names[] = {"lens_dirty",       "storage_failed", "storage_slow",      "storage_low_space",
                            "sensor_failed",    "sensor_silent",  "recording_failed",  "blind_passage",
-                           "blind_passage_end", "blind_passage_failed", "sensor_fault"};
+                           "blind_passage_end", "blind_passage_failed", "sensor_fault", "sensor_warning"};
     // The levels of openspec scans-summary.
     const char *levels[] = {"warning", "error", "warning", "warning", "error",
-                            "error",   "error", "warning", "warning", "error", "error"};
+                            "error",   "error", "warning", "warning", "error", "error", "warning"};
     for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
     {
         CHECK(std::string(WarningKindName(kinds[i])) == names[i], "%s", names[i]);

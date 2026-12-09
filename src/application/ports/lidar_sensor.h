@@ -62,6 +62,8 @@ namespace dlidar
         bool fault = false;      // the sensor reports a fault (an error it cannot ignore)
         std::string text;        // human-readable: its state and codes, with meanings
         uint64_t generation = 0; // the sensor counts up each time a new fault appears
+        bool warning = false;            // the sensor reports a warning worth telling the user
+        uint64_t warning_generation = 0; // counted up each time a new such warning appears
     };
 
     // Optional: per-packet diagnostics written to packetstateNNNN.tsv.
@@ -102,6 +104,9 @@ namespace dlidar
         // The sensor's own health report, if it gives one (cached, non-blocking;
         // still readable after a failed Prepare).
         virtual std::optional<SensorHealth> Health() { return std::nullopt; }
+        // Why the last Prepare() failed, one sentence without a prefix; empty
+        // if the sensor does not say (still readable after a failed Prepare).
+        virtual std::string StartFailure() { return std::string(); }
 
         virtual void Stop() = 0;
     };

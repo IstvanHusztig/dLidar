@@ -39,8 +39,9 @@ namespace dlidar::livox
     {
     public:
         // Writes the SDK configuration, starts the SDK and registers the
-        // callbacks; nullptr (after printing why) if that fails.
-        static std::unique_ptr<LiveLivoxSource> Open(const LiveLivoxConfig &config);
+        // callbacks; nullptr (after printing why, and with the reason in `why`
+        // if given) if that fails.
+        static std::unique_ptr<LiveLivoxSource> Open(const LiveLivoxConfig &config, std::string *why = nullptr);
         ~LiveLivoxSource() override;
 
         int Next(HostTime &arrival) override;
@@ -57,6 +58,7 @@ namespace dlidar::livox
         void Stop() override; // work mode IDLE (best effort; the Mid-360S has no sleep)
         // The sensor's latest status push (openspec livox-diagnostics).
         std::optional<SensorHealth> Health() override { return health_.Health(); }
+        std::string StartFailure() override { return start_failure_; }
 
     private:
         explicit LiveLivoxSource(const LiveLivoxConfig &config) : config_(config) {}
@@ -87,6 +89,7 @@ namespace dlidar::livox
         std::vector<std::unique_ptr<Pending>> pending_;
         bool stopped_ = false;
         LivoxHealthTracker health_;
+        std::string start_failure_; // why the last Prepare failed
 
         static void OnPacket(uint32_t handle, uint8_t dev_type, LivoxLidarEthernetPacket *data, void *client_data);
         static void OnInfoChange(uint32_t handle, const LivoxLidarInfo *info, void *client_data);

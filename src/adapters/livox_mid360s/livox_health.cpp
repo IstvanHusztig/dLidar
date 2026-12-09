@@ -287,6 +287,11 @@ namespace dlidar::livox
         }
 
         bool Fault(const LivoxStatus &s) { return HighestLevel(s) >= 3; }
+
+        // A warning code worth telling the user (sensor_warning). 0x0401 "link
+        // was down, now recovered" is journal-only: the Mid-360S keeps it from
+        // every power-up.
+        bool Notifiable(uint32_t code) { return (code & 0xff) == 2 && (code >> 16) != 0x0401; }
     }
 
     bool ParseStatusJson(const char *json, LivoxStatus &out)
@@ -442,6 +447,17 @@ namespace dlidar::livox
                 new_fault = true;
         if (new_fault)
             health_.generation++;
+        bool warning = false, new_warning = false;
+        for (uint32_t c : codes)
+            if (Notifiable(c))
+            {
+                warning = true;
+                if (first || !std::binary_search(codes_.begin(), codes_.end(), c))
+                    new_warning = true;
+            }
+        if (new_warning)
+            health_.warning_generation++;
+        health_.warning = warning;
 
         std::vector<uint32_t> previous = codes_;
         has_ = true;

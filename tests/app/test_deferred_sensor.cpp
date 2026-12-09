@@ -14,14 +14,20 @@ using namespace dlidar::test;
 int main()
 {
     int opens = 0;
-    DeferredSensor sensor([&]() -> std::unique_ptr<LidarSensor> {
+    DeferredSensor sensor([&](std::string &why) -> std::unique_ptr<LidarSensor> {
         ++opens;
         if (opens == 1)
+        {
+            why = "no network address";
             return nullptr; // network address absent at first recording start
+        }
         auto s = std::make_unique<FakeSensor>();
         s->prepare_ok = opens != 2; // SDK opens, but the sensor is absent
         if (opens == 2)
-            s->health = SensorHealth{true, "state error", 1}; // its own report of why
+        {
+            s->health = SensorHealth{true, "state error", 1}; // its own report
+            s->start_failure = "no packet for 10 s";
+        }
         s->with_diagnostics = true;
         s->AddPoints(1000000000, 1000000000, 1, 10);
         return s;
@@ -50,17 +56,19 @@ int main()
         // The failed sensor is gone, its health report stays until the next start.
         CHECK(attempt == 2 ? sensor.Health() && sensor.Health()->text == "state error" : !sensor.Health(),
               "health after attempt %d", attempt);
+        CHECK(sensor.StartFailure() == (attempt == 1 ? "no network address" : attempt == 2 ? "no packet for 10 s" : ""),
+              "start failure after attempt %d: %s", attempt, sensor.StartFailure().c_str());
     }
 
     std::atomic<bool> stopped{true};
     int cancelled_opens = 0;
-    DeferredSensor cancelled([&]() -> std::unique_ptr<LidarSensor> { ++cancelled_opens; return nullptr; });
+    DeferredSensor cancelled([&](std::string &) -> std::unique_ptr<LidarSensor> { ++cancelled_opens; return nullptr; });
     CHECK(cancelled.Prepare(StopToken(&stopped)), "cancelled start must complete without opening hardware");
     cancelled.Stop();
     CHECK(cancelled_opens == 0, "cancelled start touched hardware");
 
     int throw_opens = 0;
-    DeferredSensor throwing([&]() -> std::unique_ptr<LidarSensor> {
+    DeferredSensor throwing([&](std::string &) -> std::unique_ptr<LidarSensor> {
         ++throw_opens;
         auto s = std::make_unique<FakeSensor>();
         if (throw_opens == 1)

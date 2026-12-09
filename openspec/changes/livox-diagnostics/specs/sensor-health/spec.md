@@ -76,6 +76,28 @@ The `sensor_fault` warning SHALL reach every output channel, SHALL never be drop
 - **WHEN** the sensor reports a fatal code and then sends no points for 10 s
 - **THEN** the `sensor_silent` error ends with the sensor's fault, and the recording is saved as today
 
+### Requirement: A sensor warning reaches the phone
+During a recording, and at a failed start, dLidar SHALL raise a `sensor_warning` warning, level `warning`, once for each warning code the sensor newly reports, unless a `sensor_fault` is raised for the same report. Its text SHALL be the status description. The Mid-360S's 0x0401 ("link was down, now recovered") and info codes SHALL NOT raise it. It SHALL NOT stop the recording, and SHALL be recorded in the scan's events and summary files like every other warning.
+
+#### Scenario: Dirty window
+- **WHEN** the Mid-360S reports the warning code `0x01040002` during a recording
+- **THEN** one `sensor_warning` warning is raised naming "window dirty" and its remedy, with level `warning` in the events file, and the recording goes on
+
+#### Scenario: Held link warning
+- **WHEN** the only code is `0x04010002`, held through the whole recording
+- **THEN** no `sensor_warning` is raised
+
+### Requirement: A failed start names its cause
+When the sensor does not start, the `sensor_failed` text SHALL name the cause the sensor gives, followed by the sensor's fault if it reports one. A sensor that gives no cause keeps the text "ERROR: the sensor did not start.". For the Mid-360S, a host address missing from every network interface SHALL be named as a network problem (cable or link), not only as an SDK failure.
+
+#### Scenario: Cable out at the start
+- **WHEN** a recording is started while the sensor's Ethernet cable is unplugged
+- **THEN** the `sensor_failed` text says that the Pi has no address on the sensor's network and to check the cable, and no file is written
+
+#### Scenario: Sensor not found
+- **WHEN** no Mid-360S answers within 10 s
+- **THEN** the `sensor_failed` text says that no Mid-360S was found within 10 s
+
 ### Requirement: Diagnostics never change a recording
 Reading, logging and reporting the sensor's status SHALL NOT change any byte of the LAZ point cloud, the IMU CSV, the timing file, the packet log or the packet state file. Apart from `sensor_fault` rows, it SHALL NOT change the events file or the summary file either. The recording format version SHALL stay unchanged. A failure to read or parse the status SHALL only lose the diagnostics, never the recording.
 

@@ -13,6 +13,9 @@
 #include <iostream>
 #include <thread>
 #include <time.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
 #include <unistd.h>
 
 namespace dlidar::livox
@@ -73,6 +76,36 @@ namespace dlidar::livox
             return t;
         }
 
+        // Prints `text` (a sentence) as today and returns it with a lower-case
+        // first letter, for "the sensor did not start: ...".
+        std::string Reason(const std::string &text)
+        {
+            std::cerr << text << std::endl;
+            std::string r = text;
+            if (!r.empty() && r[0] >= 'A' && r[0] <= 'Z')
+                r[0] = (char)(r[0] - 'A' + 'a');
+            return r;
+        }
+
+        // Whether an interface of this computer has the IPv4 address `ip`
+        // (NetworkManager removes it when the sensor's link goes down).
+        bool HasAddress(const std::string &ip)
+        {
+            ifaddrs *list = nullptr;
+            if (getifaddrs(&list) != 0)
+                return true; // cannot tell: do not blame the network
+            bool found = false;
+            for (ifaddrs *a = list; a && !found; a = a->ifa_next)
+                if (a->ifa_addr && a->ifa_addr->sa_family == AF_INET)
+                {
+                    char text[INET_ADDRSTRLEN];
+                    if (inet_ntop(AF_INET, &((sockaddr_in *)a->ifa_addr)->sin_addr, text, sizeof text) && ip == text)
+                        found = true;
+                }
+            freeifaddrs(list);
+            return found;
+        }
+
         bool SleepUnlessStopped(std::chrono::milliseconds d, const StopToken &stop)
         {
             auto until = std::chrono::steady_clock::now() + d;
@@ -86,11 +119,13 @@ namespace dlidar::livox
         }
     }
 
-    std::unique_ptr<LiveLivoxSource> LiveLivoxSource::Open(const LiveLivoxConfig &config)
+    std::unique_ptr<LiveLivoxSource> LiveLivoxSource::Open(const LiveLivoxConfig &config, std::string *why)
     {
+        std::string unused;
+        std::string &reason = why ? *why : unused;
         if (g_open.exchange(true))
         {
-            std::cerr << "Livox-SDK2 is already in use in this process." << std::endl;
+            reason = Reason("Livox-SDK2 is already in use in this process.");
             return nullptr;
         }
         std::unique_ptr<LiveLivoxSource> source(new LiveLivoxSource(config));
@@ -104,7 +139,7 @@ namespace dlidar::livox
             f << ConfigJson(config);
             if (!f)
             {
-                std::cerr << "Cannot write the Livox SDK configuration " << source->config_path_ << std::endl;
+                reason = Reason("Cannot write the Livox SDK configuration " + source->config_path_ + ".");
                 return nullptr;
             }
         }
@@ -114,8 +149,12 @@ namespace dlidar::livox
         // device detection (Livox-SDK2 issue #135).
         if (!LivoxLidarSdkInit(source->config_path_.c_str(), config.host_ip.c_str()))
         {
-            std::cerr << "Livox SDK initialization failed (host " << config.host_ip
-                      << "); is that address on one of this computer's interfaces?" << std::endl;
+            if (!HasAddress(config.host_ip))
+                reason = Reason("This computer has no address " + config.host_ip +
+                                " on the sensor's network: is the sensor's Ethernet cable plugged in?");
+            else
+                reason = Reason("Livox SDK initialization failed (host " + config.host_ip +
+                                "); is that address on one of this computer's interfaces?");
             LivoxLidarSdkUninit();
             return nullptr;
         }
@@ -332,6 +371,7 @@ namespace dlidar::livox
     {
         using Clock = std::chrono::steady_clock;
         stopped_ = false;
+        start_failure_.clear();
         pool_.SetAccepting(true);
         // 1. The sensor announces itself (once; later recordings reuse it).
         bool known;
@@ -363,9 +403,9 @@ namespace dlidar::livox
                 return true;
             if (Clock::now() - start >= kFindTimeout)
             {
-                std::cerr << "No Mid-360S found within " << kFindTimeout.count()
-                          << " s; check its power, the network and that this computer has " << config_.host_ip << "."
-                          << std::endl;
+                start_failure_ = Reason("No Mid-360S found within " + std::to_string(kFindTimeout.count()) +
+                                        " s; check its power, the network and that this computer has " + config_.host_ip +
+                                        ".");
                 return false;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -374,7 +414,7 @@ namespace dlidar::livox
             std::cerr << "WARNING: this is a Mid-360, not a Mid-360S; it is recorded as livox_mid360s." << std::endl;
         else if (dev_type != kLivoxLidarTypeMid360s)
         {
-            std::cerr << "The Livox device (type " << (int)dev_type << ") is not a Mid-360S." << std::endl;
+            start_failure_ = Reason("The Livox device (type " + std::to_string((int)dev_type) + ") is not a Mid-360S.");
             return false;
         }
 
@@ -427,14 +467,15 @@ namespace dlidar::livox
             Clock::time_point now = Clock::now();
             if (now - last_packet >= kPacketTimeout || now - start >= kPointsTimeout)
             {
-                std::cerr << "The Mid-360S sent "
-                          << (now - last_packet >= kPacketTimeout ? std::string("no packet for ") + std::to_string(kPacketTimeout.count()) + " s"
-                                                                  : std::string("no Cartesian point packet within ") +
-                                                                        std::to_string(kPointsTimeout.count()) + " s")
-                          << (other_type >= 0 ? " (point packets of data type " + std::to_string(other_type) +
-                                                    "; set Cartesian high with Livox Viewer 2)"
-                                              : std::string())
-                          << "." << std::endl;
+                start_failure_ = Reason(
+                    "The Mid-360S sent " +
+                    (now - last_packet >= kPacketTimeout
+                         ? std::string("no packet for ") + std::to_string(kPacketTimeout.count()) + " s"
+                         : std::string("no Cartesian point packet within ") + std::to_string(kPointsTimeout.count()) + " s") +
+                    (other_type >= 0 ? " (point packets of data type " + std::to_string(other_type) +
+                                           "; set Cartesian high with Livox Viewer 2)"
+                                     : std::string()) +
+                    ".");
                 QueryStatusIfNone(handle);
                 return false;
             }

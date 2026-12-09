@@ -40,6 +40,7 @@ namespace dlidar::test
         bool endless = false;
         std::optional<float> dirtiness;
         std::optional<SensorHealth> health; // Health() (openspec livox-diagnostics)
+        std::string start_failure;          // StartFailure()
         RecordingInfo versions;
         PointFilter default_filter{0.1f, 100.0f, 5.0f};
 
@@ -128,6 +129,7 @@ namespace dlidar::test
 
         std::optional<float> LensDirtiness() override { return dirtiness; }
         std::optional<SensorHealth> Health() override { return health; }
+        std::string StartFailure() override { return start_failure; }
         PacketDiagnostics *Diagnostics() override { return with_diagnostics ? this : nullptr; }
         void Stop() override { stopped = true; }
 

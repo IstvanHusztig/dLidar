@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <stddef.h>
+#include <string>
 #include <stdint.h>
 
 namespace dlidar::livox
@@ -40,5 +41,7 @@ namespace dlidar::livox
         virtual void Stop() {}
         // The sensor's own status, as LidarSensor::Health() (a replay has none).
         virtual std::optional<SensorHealth> Health() { return std::nullopt; }
+        // Why the last Prepare() failed, as LidarSensor::StartFailure().
+        virtual std::string StartFailure() { return std::string(); }
     };
 }

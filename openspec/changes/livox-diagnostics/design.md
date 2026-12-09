@@ -29,7 +29,7 @@
 
 **Non-Goals:**
 - Acting on a fault: no automatic sensor reset (`LivoxLidarRequestReset`), no retries. The user decides, and the app decides how to show it.
-- New `status.get` or `info.get` fields. The warning already appears in `status.get`'s `warnings` and in the scan summary. A live "sensor state" field would show nothing between recordings, because the SDK may not be open then.
+- New `status.get` or `info.get` fields (the warnings already reach `status.get`'s `warnings`). The warning already appears in `status.get`'s `warnings` and in the scan summary. A live "sensor state" field would show nothing between recordings, because the SDK may not be open then.
 - The sensor's log files (`LivoxLidarStartLogger`): see decision 7.
 - The Unitree L2. Its health (if any) is a separate change; its IMU is broken, so it cannot be tested.
 
@@ -99,6 +99,21 @@ The journal lines come from the SDK thread. Each is one string written in one `<
 
 ### 7. The sensor's log stays out
 Livox-SDK2 1.5.2's `LivoxLidarStartLogger` says "currently, only setting real-time log is supported". The SDK's logger writes `.dat` files to `LivoxLidarLoggerCfgInfo::lidar_log_path`, which is set once at `LivoxLidarSdkInit`. The files are a binary format meant for Livox support. Writing them per scan would mean either re-initialising the SDK per recording to point the path at the scan folder, or moving files afterwards. Both are for an unknown benefit. If Livox support asks for a log, a later change can add a setting.
+
+### 8. Sensor warnings reach the phone (added after the live test)
+After the live test, the user asked that the sensor's warnings also reach the app.
+
+- **Port:** `SensorHealth` gains `warning` (a notifiable warning code is held) and `warning_generation` (counted up when such a code appears that was not held). In the tracker, a code is notifiable when it is at level warning and its table row is not marked journal-only. 0x0401 is the only journal-only row: the Mid-360S keeps it from every power-up.
+- **`HealthMonitor`:** on a new `warning_generation` with `warning`, it raises `sensor_warning` ("WARNING: the sensor reports: " + text), unless it raises `sensor_fault` for the same reading. The fault's text already holds every code.
+- **Once per recording:** each recording opens a new SDK session, so a code held at the start is new to that session's tracker. A dirty window therefore warns once per recording, which is wanted.
+- **Not dropped:** `sensor_warning` is not `KeepWarning`. It is a warning like `lens_dirty`, so a full phone queue may drop it, and it stays in `status.get`, the events file and the summary.
+
+### 9. Start failure reasons
+- **Port:** `LidarSensor` gains `virtual std::string StartFailure() { return {}; }`: the reason for the last failed `Prepare`, as one sentence without the "ERROR:" prefix.
+- **`LiveLivoxSource`:** it stores the reason at each `return false` in `Prepare` (not found, not a Mid-360S, no packet, no points). `Open` takes an optional `std::string *why` for its failures (SDK in use, configuration file, SDK init).
+  - **Network check:** when `LivoxLidarSdkInit` fails, `getifaddrs` checks whether any interface holds the host address. If none does, the reason is "this computer has no address 192.168.1.5 on the sensor's network: is the sensor's Ethernet cable plugged in?" (NetworkManager removes the address when the link goes down; seen in the live test as "bind failed").
+- **`DeferredSensor`:** its open function becomes `std::unique_ptr<LidarSensor>(std::string &why)`. It keeps `why` from a failed open, or the sensor's `StartFailure()` before deleting it. `OpenSensor` in `sensor_factory.cpp` passes `why` to `LiveLivoxSource::Open`. The L2 gives none.
+- **`RecordSession`:** with a reason, the text is "ERROR: the sensor did not start: " + reason, then `FaultText`. Without one it stays "ERROR: the sensor did not start." exactly.
 
 ## Risks / Trade-offs
 

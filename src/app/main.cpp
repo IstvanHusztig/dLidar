@@ -178,7 +178,7 @@ int main(int argc, char *argv[])
 	// The phone link and buttons must work even with the sensor unplugged.
 	// Open the SDK on each recording's Prepare, where a failure becomes an
 	// Error state and the next start retries with the current network.
-	auto sensor = std::make_unique<DeferredSensor>([settings] { return OpenSensor(settings); });
+	auto sensor = std::make_unique<DeferredSensor>([settings](std::string &why) { return OpenSensor(settings, why); });
 
 	// Output channels: the console, the status LED (own thread, never delays
 	// a recording), and below the phone link (hub.AddAsync).
