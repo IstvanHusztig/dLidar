@@ -61,7 +61,7 @@
 
 8. **Settings:** `[blind_passage]` in `src/app/settings.h`, validated (`off > on`, positive sizes, `min_range < max_range`, `persist >= 1`), into `SessionConfig::passage`.
    - `enabled` defaults to true.
-   - Until dMapper's frozen values arrive, the numbers are its drafts: `voxel = 0.10`, `radius = 0.30`, `min_neighbours = 8`, `flatness_max = 0.05`, `min_pieces = 50`, `min_range = 0.5`, `max_range = 20`, `persist = 3`, `reading = "l_min"`. `on` and `off` stay unset in the defaults: with no thresholds the scanner logs readings and sends no events. The frozen values replace the drafts in one commit.
+   - Until dMapper's frozen values arrived (2026-12-09, af54017c: the same window values, plus `on` 50, `off` 100, `persist` 5 and the 30 s `limit`, now the shipped defaults), the numbers were its drafts: `voxel = 0.10`, `radius = 0.30`, `min_neighbours = 8`, `flatness_max = 0.05`, `min_pieces = 50`, `min_range = 0.5`, `max_range = 20`, `persist = 3`, `reading = "l_min"`. `on` and `off` stay unset in the defaults: with no thresholds the scanner logs readings and sends no events. The frozen values replace the drafts in one commit.
 
 9. **Replay paths stay deterministic.** `bin/replay_capture`, which `tools/golden_replay.sh` uses, disables the detector unless `--blind-passage` is given, so golden runs never contain machine-dependent timing columns. `bin/blind_passage_replay` (`src/app/`, on the same domain code) reads a LAZ through a new `laz_reader.cpp` in the storage adapter. It is the only other LASzip user next to `laz_encoder.cpp`.
 
@@ -69,6 +69,6 @@
 
 - [The cost is too high on the Pi at 200k points/s] → A first estimate is 10k–30k centroids and about 30 neighbours each per window, so tens of milliseconds. It is measured with `blind_passage_replay` on the dev board and live (the `ms` column). If it is too slow, dropped windows show it, and `voxel`/`max_range` are the knobs. The recording is safe in any case.
 - [Floating-point order differs from numpy] → Centroid sums and eigenvalues may differ in the last bits. The comparison uses tolerances: counts equal, eigenvalues within 1e-6 relative, axes within 1e-6. A threshold crossing exactly at a reading is reported as such, not treated as a failure.
-- [False warnings with the draft thresholds] → Without `on`/`off` no events are sent; the frozen calibration sets them.
+- [False warnings with the draft thresholds] → Until 2026-12-09 no thresholds shipped; the frozen rule (on 50, off 100, persist 5, limit 30) is shipped since. dMapper measured 1 to 3 extra advisories per 4–6 min walk, mostly on stairs going down; the user accepted that.
 - [A monitor exception] → It is caught in the monitor thread, which logs `ERROR: blind passage detector stopped: …` to the console and journal and stays off for the rest of that recording. The phone gets no warning for it, because the recording itself is fine.
 - [The CPU load shifts timing in the capture] → The monitor thread runs at normal priority with no core pinning. The capture's own watchdogs (backlog, silent sensor) would show starvation, and the board test checks `storage_slow` stays absent.

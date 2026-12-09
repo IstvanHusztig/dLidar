@@ -26,7 +26,7 @@ dMapper loses its position along a passage when no surface faces along the walki
   - voxel size, neighbourhood radius, minimum neighbours, flatness limit, minimum pieces, range limits;
   - start and end thresholds, persistence.
 
-  Defaults are dMapper's draft values until its calibration fixes them.
+  Defaults are dMapper's frozen rule (2026-12-09, af54017c: on 50, off 100, persist 5, limit 30), replacing its drafts.
 - **Offline replay tool:** `bin/blind_passage_replay lidarNNNN.laz` runs the same detector over a recorded LAZ and writes the same `passageNNNN.tsv` / `eventsNNNN.tsv`. It is used to match dMapper's reference row for row and to measure the cost on the Pi.
 
 Nothing is **BREAKING**. Phone protocol v1 gains two warning kinds, one `status.get` field and optional fields in `warning` data. Clients ignore unknown kinds and fields, as the protocol's evolution rules require.

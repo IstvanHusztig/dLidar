@@ -9,8 +9,9 @@
 // the log's timing and its own mount default). --free-mb=N (test hook) makes
 // the storage see N MB free, to exercise the low-disk-space stop; it also
 // prints the device's events (states, warnings) like bin/dLidar.
-// --blind-passage runs the blind-passage detector with the draft settings
-// (off by default, so golden replays never hold its machine-dependent timing
+// --blind-passage runs the blind-passage detector with the detector's own
+// defaults (PassageSettings: no thresholds, persist 3; not the device's
+// shipped 50/100/5, which bin/blind_passage_replay uses) (off by default, so golden replays never hold its machine-dependent timing
 // columns); --blind-passage=ON,OFF also gives its thresholds.
 // Production path: SyntheticL2Source (synthetic, deterministic packet
 // contents) -> UnitreeL2Sensor (the L2 adapter) -> ScannerController /

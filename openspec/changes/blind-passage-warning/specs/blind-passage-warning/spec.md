@@ -153,13 +153,13 @@ Each row SHALL be written whole and flushed when it is made, so the files surviv
 - `enabled`;
 - `reading` (`l_min` or `ratio`);
 - `voxel`, `radius`, `min_neighbours`, `flatness_max`, `min_pieces`, `min_range`, `max_range`;
-- `on`, `off`, `persist`.
+- `on`, `off`, `persist`, `limit`.
 
-An unknown key or a bad value (for example `off <= on`, or a range or size that is not positive) SHALL stop the start with the line number, as for every setting. `on` and `off` SHALL be given together or not at all; without them the scanner SHALL compute and log the readings and report no start or end.
+An unknown key or a bad value (for example `off <= on`, or a range or size that is not positive) SHALL stop the start with the line number, as for every setting. `on` and `off` SHALL be given together or not at all; without them the device's defaults SHALL apply: dMapper's frozen rule, `on` 50, `off` 100, `persist` 5, `limit` 30.
 
-#### Scenario: No thresholds yet
+#### Scenario: Defaults
 - **WHEN** `[blind_passage]` gives no `on` and `off`
-- **THEN** `passageNNNN.tsv` has a row per window and `eventsNNNN.tsv` only its header
+- **THEN** a passage starts when `l_min` stays below 50 for 5 s and ends when it stays at or above 100 for 5 s
 
 #### Scenario: Bad thresholds
 - **WHEN** the settings give `on = 0.2` and `off = 0.1`
