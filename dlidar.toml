@@ -70,8 +70,8 @@ name = "dLidar-pityu"
 # a straight corridor), where dMapper cannot hold its position along it: the
 # phone gets warnings blind_passage / blind_passage_end, and every recording
 # keeps eventsNNNN.tsv and passageNNNN.tsv (docs/recording-format.md). Never
-# changes what is recorded. The values are dMapper's draft (tools/blind_passage.py)
-# until its calibration; without on/off it only logs the readings.
+# changes what is recorded. The values are dMapper's frozen rule
+# (tools/blind_passage.py at af54017c, 2026-12-09); an advisory for the surveyor.
 enabled = true
 # The deciding reading: "l_min" (smallest eigenvalue of the normals' scatter)
 # or "ratio" (l_min / l_max).
@@ -87,8 +87,12 @@ min_pieces = 50
 min_range = 0.5
 max_range = 20.0
 # Start below `on`, end at or above `off`, each held for `persist` seconds.
-# Give both thresholds or neither. App test: on = 1000000000, off = 2000000000
-# makes every second count as blind.
-# on = (from dMapper's calibration)
-# off = (from dMapper's calibration)
-persist = 3
+# Give both thresholds or neither (neither: the defaults below). App test:
+# on = 1000000000, off = 2000000000 and limit = 0 make every second count as blind.
+on = 50
+off = 100
+persist = 5
+# A passage is shown for at most `limit` seconds from its decision, then ends
+# (note "limit"); none starts until the reading is back at or above `off` for
+# `persist` seconds. 0: no limit.
+limit = 30

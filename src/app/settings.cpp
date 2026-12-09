@@ -477,6 +477,10 @@ DeviceSettings DefaultSettings()
 	s.livox_mid360s.imu_rate_hz = kLivoxImuRateHz;
 	s.livox_mid360s.imu_accel_range_g = kLivoxImuAccelRangeG;
 	s.livox_mid360s.imu_gyro_range_dps = kLivoxImuGyroRangeDps;
+	s.blind_passage.has_thresholds = true;
+	s.blind_passage.on = kBlindPassageOn;
+	s.blind_passage.off = kBlindPassageOff;
+	s.blind_passage.persist = kBlindPassagePersist;
 	s.source = "built-in defaults";
 	return s;
 }
@@ -578,7 +582,8 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			number = std::max(passage_lines["on"], passage_lines["off"]);
 			return fail("[blind_passage] off must be above on (it ends a blind passage that on started)");
 		}
-		s.blind_passage.has_thresholds = on;
+		if (on)
+			s.blind_passage.has_thresholds = true; // else the defaults stay
 		if (s.blind_passage.min_range >= s.blind_passage.max_range)
 		{
 			number = std::max(passage_lines.count("min_range") ? passage_lines["min_range"] : 0,

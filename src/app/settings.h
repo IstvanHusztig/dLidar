@@ -73,7 +73,7 @@ struct DeviceSettings
 	LivoxMid360sSettings livox_mid360s;
 	GpioSettings gpio;
 	PhoneSettings phone;
-	dlidar::PassageSettings blind_passage; // [blind_passage]; on/off only when both are given
+	dlidar::PassageSettings blind_passage; // [blind_passage]; on/off only when both are given (defaults: kBlindPassageOn/Off)
 	std::string source; // the file read, or "built-in defaults"
 
 	// The chosen sensor's mount.

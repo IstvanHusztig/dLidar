@@ -85,9 +85,9 @@ The detector SHALL NOT block, delay or change the recording:
 The scanner SHALL report a start as the `warning` event with kind `blind_passage`, and an end with kind `blind_passage_end`. Both SHALL carry `text` (short, complete, readable) and `passage` with:
 - `t` and `decided_t` (seconds on the recording's time), and `since`: the stretch's start time (on a start equal to `t`, on an end the start event's `t`), which pairs an end with its start;
 - `axis` (`[x, y, z]`, unit vector in the LAZ frame);
-- `reading` (the deciding reading: `l_min` or `ratio`, no other values), `value` (its value);
-- `l_min` and `ratio`;
-- on an end also `duration` and, if any, `note`: `recording_end` (the recording stopped during the stretch) or `detector_stopped` (the detector failed during the stretch), no other values.
+- `reading` (the deciding reading: `l_min` or `ratio`, no other values), `value` (its mean over the deciding windows, as the event values requirement says);
+- `l_min` and `ratio` (of the decision window);
+- on an end also `duration` and, if any, `note`: `limit` (shown for `limit` seconds), `recording_end` (the recording stopped during the stretch) or `detector_stopped` (the detector failed during the stretch), no other values.
 
 `status.get` SHALL return `blind_passage`: the open stretch's `passage` object, or `null`. It SHALL also return `blind_passage_monitor`: `true` while the scanner can report blind passages (detector enabled with thresholds, and not stopped by a failure during the current recording), otherwise `false`. `status.get` and every `progress` event SHALL carry `rec_t`: the recording time (seconds, same clock as `t`) of the newest point written, or `null` when no recording has points yet. Blind-passage warnings SHALL NOT take places in `status.get`'s `warnings` list, so they never push out the reason for an error.
 

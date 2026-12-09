@@ -919,8 +919,23 @@ void TestPassageFiles()
     fs::remove_all(dir);
 }
 
+// Coordinates on 0.10 m cube edges and half-way between two 0.1 mm grid
+// values, where a float or a different rounding lands in the other cube.
+const std::vector<float> kGridEdges{1.2f,     -1.2f,      0.3f,     -0.3f,     0.00005f, -0.00005f, 0.00015f,
+                                    -0.00015f, 12.34565f, -12.34565f, 19.99995f, 2.1f,     -7.7f,      0.0f};
+
+PointRecord GridEdgePoint(size_t k)
+{
+    PointRecord p = Point(25000 + (int64_t)k);
+    p.x = kGridEdges[k];
+    p.y = kGridEdges[(k + 1) % kGridEdges.size()];
+    p.z = kGridEdges[(k + 2) % kGridEdges.size()];
+    return p;
+}
+
 // ReadLazPoints gives back what laz_encoder wrote: the coordinates to the
-// LAZ scale (0.1 mm), the times exactly, in order.
+// LAZ scale (0.1 mm), the times exactly, in order; LazCoordinate predicts
+// the read-back coordinate exactly (openspec blind-passage-warning).
 void TestLazReader()
 {
     printf("ReadLazPoints: a LAZ written by the encoder reads back\n");
@@ -933,19 +948,29 @@ void TestLazReader()
             PointRecord p = Point(i);
             bin.write(reinterpret_cast<const char *>(&p), sizeof p);
         }
+        for (size_t k = 0; k < kGridEdges.size(); k++)
+        {
+            PointRecord p = GridEdgePoint(k);
+            bin.write(reinterpret_cast<const char *>(&p), sizeof p);
+        }
     }
     CHECK(RecoverInterruptedRecording(dir, false, {kRecordingProfile}), "LAZ written");
     int64_t i = 0;
     double worst = 0;
-    bool times = true;
+    bool times = true, exact = true;
     std::string error;
     bool ok = ReadLazPoints(JoinPath(dir, LazName(1)), [&](const LazPoint &q) {
-        PointRecord p = Point(i++);
+        PointRecord p = i < 25000 ? Point(i) : GridEdgePoint((size_t)(i - 25000));
+        i++;
         worst = std::max({worst, std::fabs(q.x - p.x), std::fabs(q.y - p.y), std::fabs(q.z - p.z)});
         times = times && q.t == p.time;
+        // The blind-passage detector's live coordinates equal the LAZ's, bit for bit.
+        exact = exact && q.x == LazCoordinate(p.x) && q.y == LazCoordinate(p.y) && q.z == LazCoordinate(p.z);
     }, error);
-    CHECK(ok && i == 25000, "read %lld points: %s", (long long)i, error.c_str());
+    const int64_t n = 25000 + (int64_t)kGridEdges.size();
+    CHECK(ok && i == n, "read %lld points: %s", (long long)i, error.c_str());
     CHECK(worst <= 0.00005 + 1e-9 && times, "coordinates within half the scale (%g), times exact %d", worst, times);
+    CHECK(exact, "LazCoordinate equals the coordinate read back from the LAZ");
     CHECK(!ReadLazPoints(JoinPath(dir, "missing.laz"), [](const LazPoint &) {}, error) && !error.empty(), "missing file: %s",
           error.c_str());
     fs::remove_all(dir);

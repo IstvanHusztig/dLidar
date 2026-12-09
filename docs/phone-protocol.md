@@ -385,11 +385,11 @@ A Mid-360S found sampling while no recording runs (a stop whose idle command was
 
 ### Blind passages
 
-In a smooth tunnel or a straight corridor no surface faces along the passage, and dMapper cannot hold its position along it; a stretch walked only once cannot be repaired afterwards. While recording, the scanner checks every second of recording time whether the surfaces in range constrain every direction (openspec `blind-passage-warning`, docs/recording-format.md). When the weakest direction stays weak for `persist` seconds (3 by default), it sends the warning `blind_passage`; when it stays strong again for `persist` seconds, `blind_passage_end`. A passage is shown for at most `limit` seconds (30 by default) from its decision: then `blind_passage_end` comes with note `limit`, and no new passage starts until the surfaces have been strong again for `persist` seconds (a stretch the place cannot clear goes away by itself). The rule is dMapper's (its `tools/blind_passage.py`), and matches its output exactly. dMapper suggests showing it as an advisory ("few features along the passage here"), not as an error. What the app does with them is the app's decision.
+In a smooth tunnel or a straight corridor no surface faces along the passage, and dMapper cannot hold its position along it; a stretch walked only once cannot be repaired afterwards. While recording, the scanner checks every second of recording time whether the surfaces in range constrain every direction (openspec `blind-passage-warning`, docs/recording-format.md). When the weakest direction stays weak for `persist` seconds (5 by default), it sends the warning `blind_passage`; when it stays strong again for `persist` seconds, `blind_passage_end`. A passage is shown for at most `limit` seconds (30 by default) from its decision: then `blind_passage_end` comes with note `limit`, and no new passage starts until the surfaces have been strong again for `persist` seconds (a stretch the place cannot clear goes away by itself). The rule is dMapper's (its `tools/blind_passage.py`), and matches its output exactly. dMapper suggests showing it as an advisory ("few features along the passage here"), not as an error. What the app does with them is the app's decision.
 
 - Every connected client gets both within 1 s of `decided_t`, over Bluetooth and the socket. They are never left out, even when other events are (`dropped`).
 - Blind passages are not in `status.get`'s `warnings`; `status.get`'s `blind_passage` gives the open one, so after a reconnect or a `dropped` count the client learns whether one is open.
-- With `[blind_passage]` lacking its thresholds (the shipped settings until dMapper's calibration), no blind passage is reported and `blind_passage_monitor` is `false`.
+- The shipped thresholds are dMapper's frozen rule (`l_min` below 50 for 5 s starts, at or above 100 for 5 s ends). With the detector off (`enabled = false`), no blind passage is reported and `blind_passage_monitor` is `false`.
 
 `passage`:
 
@@ -407,11 +407,11 @@ In a smooth tunnel or a straight corridor no surface faces along the passage, an
 
 ```
 ← {"event":"warning","seq":31,"data":{"kind":"blind_passage","text":"WARNING: blind passage along (0.98, 0.10, 0.05) since 12.0 s","passage":{"t":12.0,"decided_t":15.0,"since":12.0,"axis":[0.98,0.1,0.05],"reading":"l_min","value":3.2,"l_min":3.2,"ratio":0.004}}}
-← {"event":"warning","seq":40,"data":{"kind":"blind_passage_end","text":"blind passage ended after 8.0 s","passage":{"t":20.0,"decided_t":23.0,"since":12.0,"axis":[0.97,0.2,0.05],"reading":"l_min","value":41.0,"l_min":41.0,"ratio":0.12,"duration":8.0}}}
+← {"event":"warning","seq":40,"data":{"kind":"blind_passage_end","text":"blind passage ended after 8.0 s","passage":{"t":20.0,"decided_t":23.0,"since":12.0,"axis":[0.97,0.2,0.05],"reading":"l_min","value":2.8,"l_min":141.0,"ratio":0.12,"duration":8.0}}}
 ← {"event":"warning","seq":52,"data":{"kind":"blind_passage_end","text":"blind passage ended after 6.0 s (recording_end)","passage":{"t":31.0,"decided_t":31.0,"since":25.0,"axis":[0.99,0.1,0.0],"reading":"l_min","value":2.1,"l_min":2.1,"ratio":0.003,"duration":6.0,"note":"recording_end"}}}
 ```
 
-**Testing an app without a tunnel:** in `dlidar.toml`, `[blind_passage]` `on = 1000000000` and `off = 2000000000` make every second with enough surfaces count as blind, so any recording sends `blind_passage` about `persist` seconds after the start and `blind_passage_end` with `note` `recording_end` when it stops.
+**Testing an app without a tunnel:** in `dlidar.toml`, `[blind_passage]` `on = 1000000000`, `off = 2000000000` and `limit = 0` make every second with enough surfaces count as blind, so any recording sends `blind_passage` about `persist` seconds after the start and `blind_passage_end` with `note` `recording_end` when it stops. Without `limit = 0`, `blind_passage_end` comes with `note` `limit` 30 s after the decision, and nothing more (the reading never reaches `off`).
 
 A whole recording, as a connected client sees it:
 

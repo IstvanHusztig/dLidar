@@ -247,8 +247,8 @@ void TestFiles()
 }
 } // namespace
 
-// [blind_passage] (openspec blind-passage-warning): dMapper's draft defaults
-// without thresholds, a full section, the test recipe, and every bad value
+// [blind_passage] (openspec blind-passage-warning): dMapper's frozen defaults
+// (on 50, off 100, persist 5), a full section, the test recipe, and every bad value
 // with its line.
 void TestBlindPassage()
 {
@@ -256,9 +256,9 @@ void TestBlindPassage()
 	DeviceSettings d = DefaultSettings();
 	const dlidar::PassageSettings &p = d.blind_passage;
 	CHECK(p.enabled && p.reading == "l_min" && p.voxel == 0.10 && p.radius == 0.30 && p.min_neighbours == 8 &&
-			  p.flatness_max == 0.05 && p.min_pieces == 50 && p.min_range == 0.5 && p.max_range == 20 && p.persist == 3 &&
-			  p.limit == 30 && !p.has_thresholds,
-		  "draft defaults, no thresholds");
+			  p.flatness_max == 0.05 && p.min_pieces == 50 && p.min_range == 0.5 && p.max_range == 20 && p.persist == 5 &&
+			  p.limit == 30 && p.has_thresholds && p.on == 50 && p.off == 100,
+		  "dMapper's frozen defaults (af54017c)");
 
 	DeviceSettings s;
 	CHECK(ParseError("[blind_passage]\nenabled = false\nreading = \"ratio\"\nvoxel = 0.05\nradius = 0.2\nmin_neighbours = 6\n"
@@ -273,8 +273,11 @@ void TestBlindPassage()
 	CHECK(ParseError("[blind_passage]\non = 1000000000\noff = 2000000000\n", &s) == "" && s.blind_passage.has_thresholds &&
 			  s.blind_passage.on == 1e9 && s.blind_passage.off == 2e9,
 		  "the app test recipe");
-	CHECK(ParseError("[phone]\nname = \"x\"\n", &s) == "" && s.blind_passage.enabled && !s.blind_passage.has_thresholds,
+	CHECK(ParseError("[phone]\nname = \"x\"\n", &s) == "" && s.blind_passage.enabled && s.blind_passage.has_thresholds &&
+			  s.blind_passage.on == 50 && s.blind_passage.off == 100 && s.blind_passage.persist == 5,
 		  "a file without the section keeps the defaults");
+	CHECK(ParseError("[blind_passage]\npersist = 4\n", &s) == "" && s.blind_passage.has_thresholds && s.blind_passage.on == 50,
+		  "a section without on/off keeps the default thresholds");
 
 	struct Case
 	{

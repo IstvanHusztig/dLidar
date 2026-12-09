@@ -51,3 +51,10 @@ const unsigned short kLivoxHostLogPort = 56501;
 const int kLivoxImuRateHz = 500;
 const int kLivoxImuAccelRangeG = 8;
 const double kLivoxImuGyroRangeDps = 2000;
+
+// [blind_passage] thresholds: dMapper's frozen rule (tools/blind_passage.py at
+// af54017c, 2026-12-09; openspec blind-passage-warning): a passage starts when
+// l_min stays below 50 for 5 s and ends when it stays at or above 100 for 5 s.
+constexpr double kBlindPassageOn = 50;
+constexpr double kBlindPassageOff = 100;
+constexpr int kBlindPassagePersist = 5;
