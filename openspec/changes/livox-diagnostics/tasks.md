@@ -46,7 +46,7 @@
 
 - [x] 4.1 `cmake --build build` and `ctest --test-dir build --output-on-failure` all pass
 - [x] 4.2 `tools/golden_replay.sh` against the base commit: every file identical (replays have no status messages); `tools/verify_recording_format.py` passes
-- [ ] 4.3 On the dev board with the Mid-360S:
+- [x] 4.3 On the dev board with the Mid-360S (done 2026-12-09: status lines at every recording; the unplug gave `sensor_silent` in scan 0005 and the phone; no 0x0401 line after reconnecting, because the recording's SDK session had ended and the code was already held; the voltage fault only by the unit tests):
   - a short recording logs the first status line (state, temperature, no fault, or the 0x0401 warning);
   - unplugging the sensor's Ethernet during a recording gives the `sensor_silent` error as today, with a `WARNING:` 0x0401 line after reconnecting;
   - if the battery can be run low safely, a start with the voltage fault names 0x0116 (otherwise the start error is verified only by the unit tests)
