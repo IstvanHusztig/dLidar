@@ -188,7 +188,7 @@ A recording that is `preparing`, `recording` or `finalizing` is not refused: it 
 ← {"id":9,"ok":true,"result":{"accepted":true}}
 ```
 
-When the system refuses the power-off (the polkit rule `systemd/50-dlidar-poweroff.rules` is not installed), dLidar prints a warning to its log (`log.get`) and keeps running, and a later `system.shutdown` is accepted again. dLidar prints `phone: shutdown, saving any recording and powering down`. Once the Pi has halted, its status LED is off and the Pi's own green activity LED stops flashing; then the power can be cut.
+When the system refuses the power-off (the polkit rule `systemd/50-dlidar-poweroff.rules` is not installed), dLidar prints a warning to its log (`log.get`) and keeps running, and a later `system.shutdown` is accepted again. dLidar prints `phone: shutdown, saving any recording and powering down`. Once the Pi has halted, its own green activity LED stops flashing; then the power can be cut.
 
 ### `wifi.connect`
 
@@ -275,7 +275,7 @@ A page always fits the 16384-byte message limit, and one request reads a bounded
 
 ```
 → {"v":1,"id":30,"cmd":"log.get","args":{"limit":3}}
-← {"id":30,"ok":true,"result":{"entries":[{"t":1793781326123,"boot":"36276c97","level":"info","source":"dlidar","text":"Ready: press the button (GPIO 17) to start a recording, again to save it; hold it 5 s to power down."},{"t":1793781325870,"boot":"36276c97","level":"warning","source":"dlidar","text":"WARNING: Bluetooth (bluetoothd) is gone; the phone link waits for it"},{"t":1793781320410,"boot":"36276c97","level":"info","source":"system","text":"Started dlidar.service - dLidar LiDAR scanner (push button recording, phone link)."}],"more":"s=3e6faae9ca9e45fb808bd1e603aa7e2d;i=3fa91;b=36276c9730b3433b91d86044fa35fc8a;m=8f1e2a;t=65f6ee2e1c4a2;x=7d1c0e5f3a9b2c44"}}
+← {"id":30,"ok":true,"result":{"entries":[{"t":1793781326123,"boot":"36276c97","level":"info","source":"dlidar","text":"Ready: start and stop recordings from the phone."},{"t":1793781325870,"boot":"36276c97","level":"warning","source":"dlidar","text":"WARNING: Bluetooth (bluetoothd) is gone; the phone link waits for it"},{"t":1793781320410,"boot":"36276c97","level":"info","source":"system","text":"Started dlidar.service - dLidar LiDAR scanner (phone link, pairing button)."}],"more":"s=3e6faae9ca9e45fb808bd1e603aa7e2d;i=3fa91;b=36276c9730b3433b91d86044fa35fc8a;m=8f1e2a;t=65f6ee2e1c4a2;x=7d1c0e5f3a9b2c44"}}
 → {"v":1,"id":31,"cmd":"log.get","args":{"before":"s=3e6faae9ca9e45fb808bd1e603aa7e2d;i=3fa91;b=36276c9730b3433b91d86044fa35fc8a;m=8f1e2a;t=65f6ee2e1c4a2;x=7d1c0e5f3a9b2c44","limit":2}}
 ← {"id":31,"ok":true,"result":{"entries":[{"t":1793781315402,"boot":"36276c97","level":"info","source":"system","text":"dlidar.service: Scheduled restart job, restart counter is at 1."},{"t":1793781310398,"boot":"36276c97","level":"warning","source":"system","text":"dlidar.service: Failed with result 'signal'."}],"more":"s=3e6faae9ca9e45fb808bd1e603aa7e2d;i=3fa8e;b=36276c9730b3433b91d86044fa35fc8a;m=8b0c11;t=65f6ee2d4f8a0;x=1a2b3c4d5e6f7081"}}
 → {"v":1,"id":32,"cmd":"log.get","args":{"level":"warning","limit":1}}

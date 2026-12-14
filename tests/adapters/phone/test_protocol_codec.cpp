@@ -520,11 +520,11 @@ void TestDocumentExamples()
                       c2 = "s=3e6faae9ca9e45fb808bd1e603aa7e2d;i=3fa8e;b=36276c9730b3433b91d86044fa35fc8a;m=8b0c11;t=65f6ee2d4f8a0;x=1a2b3c4d5e6f7081",
                       c3 = "s=3e6faae9ca9e45fb808bd1e603aa7e2d;i=3fac7;b=36276c9730b3433b91d86044fa35fc8a;m=c1efbf;t=65f6ee330bd6f;x=22fe7aa7b597862e";
     const LogEntry ready{1793781326123, "36276c97", LogLevel::Info, LogSource::Dlidar,
-                         "Ready: press the button (GPIO 17) to start a recording, again to save it; hold it 5 s to power down.", "c4"},
+                         "Ready: start and stop recordings from the phone.", "c4"},
         gone{1793781325870, "36276c97", LogLevel::Warning, LogSource::Dlidar,
              "WARNING: Bluetooth (bluetoothd) is gone; the phone link waits for it", c3},
         started{1793781320410, "36276c97", LogLevel::Info, LogSource::System,
-                "Started dlidar.service - dLidar LiDAR scanner (push button recording, phone link).", c1},
+                "Started dlidar.service - dLidar LiDAR scanner (phone link, pairing button).", c1},
         scheduled{1793781315402, "36276c97", LogLevel::Info, LogSource::System,
                   "dlidar.service: Scheduled restart job, restart counter is at 1.", "c5"},
         failed{1793781310398, "36276c97", LogLevel::Warning, LogSource::System,

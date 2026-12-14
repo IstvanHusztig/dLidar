@@ -17,6 +17,6 @@
 ## 4. Docs, checks, live
 
 - [x] 4.1 Manual (wiring, service, settings, layers, threads), architecture, CLAUDE.md, livox_mid360s, systemd comments, code comments
-- [ ] 4.2 Build, ctest, golden replay (L2 and Mid-360S logs) byte-identical
-- [ ] 4.3 Architecture review, push, restart the service; check the ready text, the pairing button warning or press, and a second `bin/dLidar` being refused
+- [x] 4.2 Build, ctest, golden replay (L2 and Mid-360S logs) byte-identical
+- [x] 4.3 Architecture review, push, restart the service; check the ready text, the pairing button warning or press, and a second `bin/dLidar` being refused
 - [ ] 4.4 Rewire the pairing button to pin 11 / GPIO 17 and test a short press and a 5 s hold (user, hardware)

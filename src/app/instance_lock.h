@@ -24,7 +24,8 @@ public:
 		Unavailable // the file cannot be opened (no directory): not guarded
 	};
 
-	explicit InstanceLock(const std::string &directory) : path_(directory + "/.dlidar.lock")
+	explicit InstanceLock(const std::string &directory)
+		: path_(directory + (!directory.empty() && directory.back() == '/' ? "" : "/") + ".dlidar.lock")
 	{
 		fd_ = open(path_.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 		if (fd_ < 0)

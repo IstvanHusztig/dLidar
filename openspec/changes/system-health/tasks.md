@@ -12,11 +12,11 @@
 
 - [x] 3.1 `Mailbox::Event::System` (latest kept), `PhoneEvents::OnSystem`, `PhoneServer` (`status.get` `system`, held latest, `hello`)
 - [x] 3.2 Codec `EncodeSystemEvent`, `SystemFields`, `EncodeStatus(..., system)`; tests (codec, server, mailbox overflow)
-- [ ] 3.3 Tell the app agent: the `system` event and `status.get` field
+- [x] 3.3 Tell the app agent: the `system` event and `status.get` field
 
 ## 4. Wiring, docs, checks
 
 - [x] 4.1 `main.cpp` starts and stops the monitor; CMake
 - [x] 4.2 Docs: phone-protocol (event, field, hello examples), manual, architecture, CLAUDE.md
-- [ ] 4.3 Build, ctest, golden replay byte-identical; architecture review, push
-- [ ] 4.4 Live: the service sends `system` events; `status.get` over the socket shows the values
+- [x] 4.3 Build, ctest, golden replay byte-identical; architecture review, push
+- [x] 4.4 Live: the service sends `system` events; `status.get` over the socket shows the values

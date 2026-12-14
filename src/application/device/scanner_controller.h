@@ -255,6 +255,12 @@ namespace dlidar
             }
             Forward([&] { events_.OnSensor(s); });
         }
+        // Passed on like the others (SystemMonitor publishes to the hub
+        // directly today; openspec system-health).
+        void OnSystem(const SystemHealth &h) override
+        {
+            Forward([&] { events_.OnSystem(h); });
+        }
         // The worker, between recordings: the sensor keeps (or tries) its
         // connection, and a change of what the user sees goes out.
         void WatchSensor()
