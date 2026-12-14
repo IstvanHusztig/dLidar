@@ -30,6 +30,7 @@
    - publish when the temperature is 1 °C or more away from the value last published (measured against the published value, so a slow drift is still reported);
    - publish when the fan percent changes.
    - The rpm wobbles at a steady duty, so it never triggers alone, but it travels with every event.
+   - `fan_stopped` (added 2026-12-14 at the app agent's request) is computed in `SystemMonitor`, not in the adapter. It is true when the fan is driven at 0 rpm in two readings in a row, so a spin-up reading never raises it. A flip publishes. Without it, a fan that stopped at a steady duty and temperature would never be reported, and a duty-change event read before the tach spun up would look like a stuck fan.
    - Result: a few events per minute at most, with the temperature changing about once a minute under load.
 4. **Lookup by name on every read.** The adapter lists `thermal_zone*` and `hwmon*`, at most about 5 entries each, every 5 s. That is cheap, and it survives a fan driver loaded late. Temperatures are rounded to 0.1 °C. The percentage is `round(pwm·100/255)`.
 5. **Phone: handled like `sensor`.**

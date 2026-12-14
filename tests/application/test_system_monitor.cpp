@@ -97,6 +97,37 @@ void TestChanges()
     CHECK(!SystemHealthChanged(SystemHealth{}, SystemHealth{}, 1.0), "empty twice");
 }
 
+void TestFanStopped()
+{
+    printf("fan_stopped: driven at 0 rpm for two readings; a spin-up reading does not count\n");
+    FakeSensors sensors;
+    Published events;
+    SystemMonitor monitor(sensors, events);
+
+    sensors.Set(Health(50.0, 0, 0));
+    monitor.Check();
+    CHECK(events.Count() == 1 && events.seen.back().fan_stopped == false, "off at 0 %%: not stopped");
+    sensors.Set(Health(50.0, 29, 0)); // the duty steps up, the tach still reads 0 (spin-up)
+    monitor.Check();
+    CHECK(events.Count() == 2 && events.seen.back().fan_stopped == false, "spin-up reading: not stopped yet");
+    sensors.Set(Health(50.2, 29, 3100));
+    monitor.Check();
+    CHECK(events.Count() == 2, "turning: nothing new");
+    sensors.Set(Health(50.3, 29, 0)); // stuck at a steady duty and temperature
+    monitor.Check();
+    CHECK(events.Count() == 2, "one reading at 0 rpm: nothing yet");
+    monitor.Check();
+    CHECK(events.Count() == 3 && events.seen.back().fan_stopped == true, "two readings at 0 rpm: stopped");
+    monitor.Check();
+    CHECK(events.Count() == 3, "still stopped: nothing new");
+    sensors.Set(Health(50.3, 29, 3000));
+    monitor.Check();
+    CHECK(events.Count() == 4 && events.seen.back().fan_stopped == false, "turning again: at once");
+    sensors.Set(Health(50.3, 29, std::nullopt));
+    monitor.Check();
+    CHECK(events.Count() == 5 && !events.seen.back().fan_stopped, "no rpm: unknown");
+}
+
 void TestThread()
 {
     printf("thread: checks at once and every period, stops promptly\n");
@@ -134,6 +165,7 @@ void TestThread()
 int main()
 {
     TestChanges();
+    TestFanStopped();
     TestThread();
     return FinishTests("system_monitor");
 }

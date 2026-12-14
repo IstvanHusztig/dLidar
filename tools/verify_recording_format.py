@@ -74,6 +74,12 @@ norm = np.linalg.norm(xyz, axis=1)
 
 st = np.genfromtxt(os.path.join(new_dir, "packetstate0001.tsv"), delimiter="\t", names=True, dtype=None, encoding=None)
 print(f"     packetstate rows: {len(st)}, columns: {len(st.dtype.names)}")
+if "a_axis_dist" not in st.dtype.names:
+    # Another sensor's packetstate (the Mid-360S, sensor id 2): the range and
+    # sidecar checks below use the L2's columns and timing.
+    print(f"     not the L2's packetstate (sensor_model {jn.get('sensor_model', '?')}): L2 range and sidecar checks skipped")
+    print("ALL PASSED" if ok else "SOME CHECKS FAILED")
+    sys.exit(0 if ok else 1)
 ab = float(np.max(np.hypot(st["a_axis_dist"], st["b_axis_dist"])))
 d = norm - rng
 print(f"     |xyz| - range: min {d.min():.6f} max {d.max():.6f} m (offset bound {ab:.6f} m + 1e-4 quantization)")

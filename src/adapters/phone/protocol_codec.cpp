@@ -95,14 +95,15 @@ namespace dlidar::phone
             return j;
         }
 
-        // {"cpu_temp_c", "fan_percent", "fan_rpm"}: null where the computer
-        // does not offer the value.
+        // {"cpu_temp_c", "fan_percent", "fan_rpm", "fan_stopped"}: null where
+        // the computer does not offer the value.
         Json SystemFields(const SystemHealth &h)
         {
             Json j;
             j["cpu_temp_c"] = h.cpu_temp_c ? Json(*h.cpu_temp_c) : Json(nullptr);
             j["fan_percent"] = h.fan_percent ? Json(*h.fan_percent) : Json(nullptr);
             j["fan_rpm"] = h.fan_rpm ? Json(*h.fan_rpm) : Json(nullptr);
+            j["fan_stopped"] = h.fan_stopped ? Json(*h.fan_stopped) : Json(nullptr);
             return j;
         }
 

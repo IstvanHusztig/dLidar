@@ -2,6 +2,7 @@
 
 - [x] 1.1 Port `SystemSensors` / `SystemHealth`; `DeviceEvents::OnSystem` (EventHub, RecordedEvents forward it)
 - [x] 1.2 `SystemMonitor` (own thread, 5 s) and `SystemHealthChanged`; test `system_monitor`
+- [x] 1.3 `fan_stopped` (driven at 0 rpm in two readings in a row), published on a flip; codec field; tests (app agent's request)
 
 ## 2. Adapter
 

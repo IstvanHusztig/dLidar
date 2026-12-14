@@ -15,8 +15,9 @@ namespace dlidar
     // Whether `now` differs from the health last published in a way the
     // user would see (openspec system-health): the first reading, a value
     // appearing or going, the temperature moving by `temp_step_c` or more
-    // from the published one, or another fan duty. The rpm alone never
-    // counts (it wobbles at a steady duty).
+    // from the published one, another fan duty, or the fan stopping or
+    // turning again (`fan_stopped`). The rpm alone never counts (it wobbles
+    // at a steady duty).
     inline bool SystemHealthChanged(const std::optional<SystemHealth> &published, const SystemHealth &now,
                                     double temp_step_c)
     {
@@ -25,7 +26,7 @@ namespace dlidar
         const SystemHealth &p = *published;
         if (p.cpu_temp_c.has_value() != now.cpu_temp_c.has_value() ||
             p.fan_percent.has_value() != now.fan_percent.has_value() ||
-            p.fan_rpm.has_value() != now.fan_rpm.has_value())
+            p.fan_rpm.has_value() != now.fan_rpm.has_value() || p.fan_stopped != now.fan_stopped)
             return true;
         if (now.cpu_temp_c && std::fabs(*now.cpu_temp_c - *p.cpu_temp_c) >= temp_step_c - 1e-9)
             return true;
@@ -83,6 +84,14 @@ namespace dlidar
             SystemHealth now = sensors_.Read();
             {
                 std::lock_guard<std::mutex> lock(mutex_);
+                // Driven but at 0 rpm: stopped only after two readings in a
+                // row, so a fan spinning up is never reported as stopped.
+                std::optional<bool> stalled;
+                if (now.fan_percent && now.fan_rpm)
+                    stalled = *now.fan_percent > 0 && *now.fan_rpm == 0;
+                now.fan_stopped =
+                    stalled ? std::optional<bool>(*stalled && last_stalled_.value_or(false)) : std::nullopt;
+                last_stalled_ = stalled;
                 if (!SystemHealthChanged(published_, now, options_.temp_step_c))
                     return;
                 published_ = now;
@@ -105,6 +114,7 @@ namespace dlidar
         std::condition_variable cv_;
         bool stop_ = false;
         std::optional<SystemHealth> published_;
+        std::optional<bool> last_stalled_; // the previous reading: driven at 0 rpm
         std::thread thread_;
 
         void Loop()

@@ -272,12 +272,14 @@ void TestEvents()
     system.cpu_temp_c = 47.9;
     system.fan_percent = 29;
     system.fan_rpm = 3180;
+    system.fan_stopped = false;
     j = Check(EncodeSystemEvent(11, 0, system), "system");
     CHECK(j["event"] == "system" && j["seq"] == 11 && j["data"]["cpu_temp_c"] == 47.9 && j["data"]["fan_percent"] == 29 &&
-              j["data"]["fan_rpm"] == 3180 && j["data"].size() == 3,
+              j["data"]["fan_rpm"] == 3180 && j["data"]["fan_stopped"] == false && j["data"].size() == 4,
           "system: %s", j.dump().c_str());
     j = Check(EncodeSystemEvent(12, 2, SystemHealth()), "system empty");
     CHECK(j["data"]["cpu_temp_c"].is_null() && j["data"]["fan_percent"].is_null() && j["data"]["fan_rpm"].is_null() &&
+              j["data"]["fan_stopped"].is_null() &&
               j["dropped"] == 2,
           "system empty: %s", j.dump().c_str());
 
