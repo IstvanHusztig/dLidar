@@ -8,5 +8,5 @@
 
 ## 2. Checks
 
-- [ ] 2.1 Build, ctest, golden replay; architecture review; push and merge into main
-- [ ] 2.2 Live: the service's `sensor` event carries `core_temp_c`; tell the app agent
+- [x] 2.1 Build, ctest, golden replay; architecture review; push and merge into main
+- [x] 2.2 Live: the service's `sensor` event carries `core_temp_c`; tell the app agent

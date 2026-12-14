@@ -26,7 +26,9 @@ namespace dlidar
     }
 
     // Whether the user would see a change: connection, cause, state, fault or
-    // warning, a new fault or warning (not the temperature in the text).
+    // warning, a new fault or warning, or the core temperature (core_temp_c)
+    // appearing, going or moving 1 °C from `b` (the last published status);
+    // never the temperature in the text alone.
     inline bool SameSensorStatus(const SensorStatus &a, const SensorStatus &b)
     {
         if (a.connected != b.connected || a.cause != b.cause || a.health.has_value() != b.health.has_value())

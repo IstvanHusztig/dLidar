@@ -200,7 +200,7 @@ host_ip = "192.168.1.5"
   </table></div>
   <p>The button needs no resistor: dLidar switches on the Pi's internal pull-up, and the contact pulls the line to GND. Pins 9 and 11 are neighbours on the odd-numbered row of the header. The service user must be in group <code>gpio</code> to use the line.</p>
   <p>What the pairing button does: a short press opens the Bluetooth pairing window for 2 minutes (as <code>tools/pair.sh</code>); holding it for 5 s first forgets every bonded phone, then opens the window (as <code>tools/pair.sh --forget</code>; for a phone that was unpaired on its side, or a lost one). Neither changes a running recording. It is optional: if its line cannot be used, dLidar only warns, and <code>tools/pair.sh</code> still opens the window.</p>
-  <p>The Pi's temperature and fan reach the phone too (the <code>system</code> event, read every 5 s): the CPU temperature, the fan's drive in percent and its speed in rpm.</p>
+  <p>The Pi's temperature and fan reach the phone too (the <code>system</code> event, read every 5 s): the CPU temperature, the fan's drive in percent and its speed in rpm, and whether the fan has stopped. The sensor's own state and core temperature reach it as the <code>sensor</code> event.</p>
 
   <h2 id="service">Running as a service</h2>
   <p>On the device, dLidar runs as a systemd service: it starts at boot, recovers any unfinished recording, opens the phone link and the pairing button, watches the sensor, and waits for the phone. There is no length limit; a recording runs until it is stopped.</p>
