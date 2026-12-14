@@ -170,7 +170,7 @@ Stops the running recording, as a short press of the record button does in `prep
 ← {"id":8,"ok":true,"result":{"accepted":false,"state":"idle"}}
 ```
 
-Every client may send both commands: the bonded phone over BLE and a local socket client. They are handled one at a time with the record button, so a stop from the phone and a button press at the same moment save the recording once. dLidar prints one line per command (`phone: start`, `local client: stop ignored, idle`).
+Every client may send both commands: the bonded phone over BLE and a local socket client. They are handled one at a time, so a stop from the phone and one from a socket client at the same moment save the recording once. dLidar prints one line per command (`phone: start`, `local client: stop ignored, idle`).
 
 ### `system.shutdown`
 
