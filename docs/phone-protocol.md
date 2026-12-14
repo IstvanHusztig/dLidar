@@ -394,7 +394,7 @@ The `system` event (openspec `system-health`) gives the scanner computer's own t
 | `cpu_temp_c` | the CPU temperature in °C, 0.1 °C steps, or `null` if the computer does not offer it. The Pi 5 slows itself down from about 80 °C and harder at 85 °C. |
 | `fan_percent` | the fan's drive, 0 to 100 % (the Pi 5 sets it in steps from the temperature: 0, 29, 49, 69, 98 % with the Active Cooler), or `null` without a fan. |
 | `fan_rpm` | the fan's measured speed in revolutions per minute, or `null` without a tachometer. It may read 0 for one reading while the fan spins up; use `fan_stopped` to tell a stuck fan. |
-| `fan_stopped` | `true`: the fan is driven (`fan_percent` above 0) but turned at 0 rpm in two readings in a row (10 s): stuck or unplugged. `false` otherwise; `false` again (with an event) as soon as it turns. `null` when the percentage or the rpm is unknown. |
+| `fan_stopped` | `true`: the fan is driven (`fan_percent` above 0) but turned at 0 rpm in two readings in a row, 5 s apart (so it is reported 5 to 10 s after the fan stops): stuck or unplugged. `false` otherwise; `false` again (with an event) as soon as it turns. `null` when the percentage or the rpm is unknown. |
 
 ```
 ← {"event":"system","seq":11,"data":{"cpu_temp_c":47.9,"fan_percent":29,"fan_rpm":3180,"fan_stopped":false}}
