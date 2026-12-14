@@ -41,8 +41,7 @@ void TestDefaults()
 	CHECK(s.livox_mid360s.lidar_ip.empty() && s.livox_mid360s.host_ip == "192.168.1.50", "Livox addresses");
 	CHECK(s.livox_mid360s.cmd_data_port == 56101 && s.livox_mid360s.log_data_port == 56501, "Livox ports");
 	CHECK(!s.livox_mid360s.drop_low_confidence, "low-confidence points kept by default");
-	CHECK(s.gpio.button_gpio == 17 && s.gpio.led_gpio == 27 && s.gpio.pairing_button_gpio == 22,
-		  "button, LED and pairing button pins");
+	CHECK(s.gpio.pairing_button_gpio == 17, "the pairing button's pin");
 	CHECK(s.livox_mid360s.imu_rate_hz == 500 && s.livox_mid360s.imu_accel_range_g == 8 &&
 			  s.livox_mid360s.imu_gyro_range_dps == 2000,
 		  "IMU defaults");
@@ -105,9 +104,7 @@ void TestFullFile()
 	CHECK(s.source == "dlidar.toml", "%s", s.source.c_str());
 
 	DeviceSettings g;
-	CHECK(ParseError("[button]\ngpio = 23\n[led]\ngpio = 24\n[pairing_button]\ngpio = 5\n", &g).empty() &&
-			  g.gpio.button_gpio == 23 && g.gpio.led_gpio == 24 && g.gpio.pairing_button_gpio == 5,
-		  "other pins");
+	CHECK(ParseError("[pairing_button]\ngpio = 5\n", &g).empty() && g.gpio.pairing_button_gpio == 5, "other pin");
 
 	DeviceSettings p;
 	CHECK(DefaultSettings().phone.ble && DefaultSettings().phone.name == "dLidar", "BLE on, named dLidar, by default");
@@ -176,7 +173,7 @@ void TestUnknownAndBadValues()
 		{"[device]\nsensor = 1\n", ":2:", "must be a string"},
 		{"[unitree_l2]\nwork_mode = \"200\"\n", ":2:", "must be an integer"},
 		{"[unitree_l2]\nwork_mode = 2.5\n", ":2:", "must be an integer, not a decimal"},
-		{"[device]\ntarget_chunks = 1500\n", ":2:", "no longer supported: recordings are started and stopped with the button"},
+		{"[device]\ntarget_chunks = 1500\n", ":2:", "no longer supported: recordings are started and stopped from the phone"},
 		{"[device]\nimu_time = \"later\"\n", ":2:", "\"auto\", \"sensor\" or \"host\""},
 		{"[unitree_l2]\nlidar_port = 0\n", ":2:", "lidar_port: must be a port from 1 to 65535"},
 		{"[unitree_l2]\nlocal_port = 65536\n", ":2:", "local_port: must be a port from 1 to 65535"},
@@ -190,13 +187,11 @@ void TestUnknownAndBadValues()
         {"[livox_mid360s]\ndrop_low_confidence = 1\n", ":2:", "true or false"},
 		{"[livox_mid360s]\nhost_ip = \"\"\n", ":2:", "IPv4 address"},
 		{"[livox_mid360s]\nimu_rate_hz = 400\n", ":2:", "must be one of 50, 100, 200, 500"},
-		{"[button]\ngpio = 28\n", ":2:", "0 to 27"},
-		{"[led]\ngpio = \"13\"\n", ":2:", "must be an integer"},
-		{"[button]\ngpio = 5\n\n[led]\ngpio = 5\n", ":5:", "the LED and the button need different lines"},
-		{"[led]\ngpio = 17\n", ":2:", "both 17"},
-		{"[pairing_button]\ngpio = 17\n", ":2:", "[button] gpio and [pairing_button] gpio are both 17; the two buttons"},
-		{"[led]\ngpio = 4\n\n[pairing_button]\ngpio = 4\n", ":5:", "the LED and the pairing button need different lines"},
-		{"[pairing_button]\ngpio = 22\n[button]\ngpio = 22\n", ":4:", "the two buttons need different lines"},
+		// Removed (openspec single-pairing-button): the record button and the LED.
+		{"[button]\ngpio = 17\n", ":1:", "section [button] is no longer supported: dLidar has no record button"},
+		{"# old\n[led]\ngpio = 27\n", ":2:", "section [led] is no longer supported: dLidar has no status LED"},
+		{"[pairing_button]\ngpio = 28\n", ":2:", "0 to 27"},
+		{"[pairing_button]\ngpio = \"13\"\n", ":2:", "must be an integer"},
 		{"[pairing_button]\ngpio = -1\n", ":2:", "0 to 27"},
 		{"[livox_mid360s]\nimu_rate_hz = 500.0\n", ":2:", "must be an integer"},
 		{"[livox_mid360s]\nimu_accel_range_g = 2\n", ":2:", "must be one of 4, 8, 16, 32"},
@@ -241,8 +236,7 @@ void TestFiles()
 	s = DefaultSettings();
 	CHECK(LoadSettings(DLIDAR_SOURCE_DIR "/dlidar.toml", true, s, error), "project dlidar.toml: %s", error.c_str());
     CHECK(s.livox_mid360s.drop_low_confidence && s.livox_mid360s.confidence_policy == "low", "project filter enabled");
-	CHECK(s.gpio.button_gpio == kButtonGpio && s.gpio.led_gpio == kLedGpio &&
-			  s.gpio.pairing_button_gpio == kPairingButtonGpio && s.phone.ble == kBleEnabled,
+	CHECK(s.gpio.pairing_button_gpio == kPairingButtonGpio && s.phone.ble == kBleEnabled,
 		  "project dlidar.toml: the GPIO and phone defaults");
 }
 } // namespace

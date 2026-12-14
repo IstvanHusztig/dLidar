@@ -20,7 +20,7 @@ namespace dlidar
     // output - only for trusted, fast channels (the console). A recording
     // publishes from two threads (capture and writer); the hub delivers to
     // the sync channels one event at a time, so they need no locking.
-    // AddAsync: the default for anything else (LEDs, Bluetooth). Each channel
+    // AddAsync: the default for anything else (the phone link). Each channel
     // gets its own thread and a bounded queue; when the queue is full the
     // oldest event is dropped, so a slow or blocked channel never delays a
     // recording. Exceptions from any channel are caught and ignored.
@@ -76,6 +76,10 @@ namespace dlidar
         void OnSensor(const SensorStatus &s) override
         {
             Deliver([s](DeviceEvents &c) { c.OnSensor(s); });
+        }
+        void OnSystem(const SystemHealth &h) override
+        {
+            Deliver([h](DeviceEvents &c) { c.OnSystem(h); });
         }
 
     private:

@@ -1,8 +1,7 @@
 #pragma once
 
-// Saving any recording, then powering the Pi down: the push button's long
-// press (on its own thread) and the phone's system.shutdown (PowerDown, in
-// the background) do the same (openspec phone-shutdown).
+// Saving any recording, then powering the Pi down: the phone's
+// system.shutdown (PowerDown, in the background; openspec phone-shutdown).
 #include "application/device/scanner_controller.h"
 #include "application/ports/power_control.h"
 

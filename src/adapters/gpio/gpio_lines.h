@@ -12,7 +12,7 @@ namespace dlidar::gpio
         bool pressed;
     };
 
-    // The push button's line, as ButtonInput reads it (GpioLine, or a fake in tests).
+    // The pairing button's line, as ButtonInput reads it (GpioLine, or a fake in tests).
     class ButtonLine
     {
     public:
@@ -20,13 +20,5 @@ namespace dlidar::gpio
         // Waits up to `timeout_ms` for changes and appends them; false if
         // the line failed.
         virtual bool Wait(int timeout_ms, std::vector<ButtonChange> &out) = 0;
-    };
-
-    // The LED's line, as StatusLed drives it.
-    class LedLine
-    {
-    public:
-        virtual ~LedLine() = default;
-        virtual bool Set(bool on) = 0; // false if writing failed
     };
 }

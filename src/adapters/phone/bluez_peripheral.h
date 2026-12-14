@@ -25,9 +25,6 @@ namespace dlidar::phone
         struct Options
         {
             std::string name = "dLidar"; // advertised (BlueZ puts it in the scan response)
-            // On the loop thread: true once the adapter is really pairable,
-            // false when the window closes or BlueZ goes away (the LED).
-            std::function<void(bool open)> on_pairing;
         };
 
         BluezPeripheral(GMainContext *context, Options options);

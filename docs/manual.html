@@ -125,7 +125,7 @@
   </div>
 
   <p>The sensor is mounted vertically: its own +Z axis points forward (the L2's cable outlet points up). dLidar rotates every point and IMU sample into the device frame: <b>+X forward, +Y left, +Z up</b> (<code>mount</code> in the settings). The steps below are the L2's; the Mid-360S's start-up differs and is described in <a href="#sensors">Connecting a sensor</a>.</p>
-  <p>On the device dLidar runs as a service and a recording is started and stopped with the push button (see <a href="#service">Running as a service</a>) or from the phone (see <a href="#phone">Phone link</a>); for tests, <code>./bin/dLidar --once</code> starts one at once. A recording has no length limit: it ends on a stop (the button, the phone, Ctrl-C, the disk nearly full) or when the sensor fails.</p>
+  <p>On the device dLidar runs as a service and a recording is started and stopped from the phone (see <a href="#service">Running as a service</a> and <a href="#phone">Phone link</a>); for tests, <code>./bin/dLidar --once</code> starts one at once. A recording has no length limit: it ends on a stop (the phone, Ctrl-C, the disk nearly full) or when the sensor fails.</p>
 
   <h2 id="settings">Settings</h2>
   <p>dLidar reads its settings from <code>dlidar.toml</code> in the project folder (next to <code>bin/</code>), or from the file given with <code>./bin/dLidar --config PATH</code>. Without that file it uses the built-in defaults (<code>src/app/device_config.h</code>): the Livox Mid-360S on the handheld (the Unitree L2 was the default until 2026-11-09). A key that is left out keeps its default. At start-up dLidar prints which settings it used (<code>settings: ... (sensor ...)</code>).</p>
@@ -150,10 +150,8 @@
     <tr><td><code>imu_rate_hz</code></td><td><code>500</code></td><td>IMU output rate, set at every start-up: 50, 100, 200 or 500 Hz (the sensor's own default is 200 Hz). Needs Mid-360S firmware V35.1.0112 or newer; otherwise a warning, and the sensor keeps its rate. A changed rate takes effect after the sensor's next power-up.</td></tr>
     <tr><td><code>imu_accel_range_g</code></td><td><code>8</code></td><td>Accelerometer full scale: 4, 8, 16 or 32 g.</td></tr>
     <tr><td><code>imu_gyro_range_dps</code></td><td><code>2000</code></td><td>Gyroscope full scale: 2000, 1000, 500, 250, 125, 62.5, 31.25 or 15.625 °/s.</td></tr>
-    <tr><td colspan="3"><b><code>[button]</code>, <code>[led]</code>, <code>[pairing_button]</code></b></td></tr>
-    <tr><td><code>[button] gpio</code></td><td><code>17</code></td><td>The record button's line, to GND (see <a href="#wiring">Wiring and pinout</a>).</td></tr>
-    <tr><td><code>[led] gpio</code></td><td><code>27</code></td><td>The status LED's line, through a resistor to GND.</td></tr>
-    <tr><td><code>[pairing_button] gpio</code></td><td><code>22</code></td><td>The pairing button's line, to GND: a short press opens the Bluetooth pairing window, a 5 s hold forgets every phone first. Optional: if the line cannot be used, dLidar only warns. The three lines must differ.</td></tr>
+    <tr><td colspan="3"><b><code>[pairing_button]</code></b></td></tr>
+    <tr><td><code>gpio</code></td><td><code>17</code></td><td>The pairing button's line, to GND (see <a href="#wiring">Wiring and pinout</a>): a short press opens the Bluetooth pairing window, a 5 s hold forgets every phone first. Optional: if the line cannot be used, dLidar only warns. The sections <code>[button]</code> and <code>[led]</code> of older builds are gone: a file with them stops with a hint.</td></tr>
     <tr><td colspan="3"><b><code>[phone]</code></b></td></tr>
     <tr><td><code>ble</code></td><td><code>true</code></td><td>Serve the phone link over Bluetooth LE: dLidar advertises while it runs and no phone is connected, and a bonded phone can connect (see <a href="#phone">Phone link</a>). <code>false</code>: the local socket only.</td></tr>
     <tr><td><code>name</code></td><td><code>"dLidar"</code></td><td>The scanner's station name, 1 to 20 printable ASCII characters: the name a phone shows for the scanner when pairing, and the name of every recording's folder, <code>&lt;name&gt;-scan-&lt;nr&gt;</code> (also with <code>ble = false</code>; characters not allowed in a folder name become <code>_</code> there). The app finds the scanner by its service UUID, not by this name.</td></tr>
@@ -192,48 +190,35 @@ host_ip = "192.168.1.5"
   <p>The recording files are the same for both; <code>sensor_model</code> in <code>timingNNNN.json</code> and the LAZ system identifier say which sensor made them. A recording that was interrupted is finished as the sensor that recorded it, even after the settings were switched.</p>
 
   <h2 id="wiring">Wiring and pinout</h2>
-  <div class="card caveat">The button and the LED are implemented (change <code>push-button-recording</code>) but not yet tested with the real parts, nor the pairing button (change <code>phone-link-commands</code>); see <a href="#service">Running as a service</a>.</div>
-  <p>The push button, the status LED and the pairing button connect to the Raspberry Pi 5's 40-pin header. Their pins can be changed in the settings (<code>[button] gpio</code>, <code>[led] gpio</code>, <code>[pairing_button] gpio</code>). The Pi's GPIO lines work at <b>3.3 V and are not 5 V tolerant</b>: never connect them to 5 V.</p>
+  <div class="card caveat">The pairing button is implemented (changes <code>phone-link-commands</code>, <code>single-pairing-button</code>) but not yet tested with the real part.</div>
+  <p>The scanner has one button, the <b>pairing button</b>, on the Raspberry Pi 5's 40-pin header, and no LEDs: recordings are started, stopped and watched from the phone. Its pin can be changed in the settings (<code>[pairing_button] gpio</code>). The Pi's GPIO lines work at <b>3.3 V and are not 5 V tolerant</b>: never connect them to 5 V.</p>
   <div class="table-wrap"><table>
     <tr><th>Part</th><th>Signal</th><th>GPIO (BCM)</th><th>Header pin</th><th>Connect to</th></tr>
-    <tr><td rowspan="2">Push button</td><td>input, internal pull-up, low = pressed</td><td>GPIO 17</td><td>11</td><td>one contact of the button</td></tr>
+    <tr><td rowspan="2">Pairing button (optional)</td><td>input, internal pull-up, low = pressed</td><td>GPIO 17</td><td>11</td><td>one contact of the button</td></tr>
     <tr><td>ground</td><td>—</td><td>9 (GND)</td><td>the other contact</td></tr>
-    <tr><td rowspan="2">Status LED</td><td>output, high = lit</td><td>GPIO 27</td><td>13</td><td>330 Ω resistor → LED anode (long leg)</td></tr>
-    <tr><td>ground</td><td>—</td><td>14 (GND)</td><td>LED cathode (short leg, flat side)</td></tr>
-    <tr><td rowspan="2">Pairing button (optional)</td><td>input, internal pull-up, low = pressed</td><td>GPIO 22</td><td>15</td><td>one contact of the button</td></tr>
-    <tr><td>ground</td><td>—</td><td>20 (GND)</td><td>the other contact</td></tr>
     <tr><td>LiDAR</td><td>data</td><td>—</td><td>Ethernet port</td><td>the sensor's Ethernet cable; the sensor has its own power supply (Mid-360S: 9–27 V DC), not from the Pi's header</td></tr>
   </table></div>
-  <p>The button needs no resistor: dLidar switches on the Pi's internal pull-up, and the contact pulls the line to GND. The 330 Ω resistor limits the LED current to about 4 mA (a red or green LED at about 2 V); for a blue or white LED (about 3 V) use 100 Ω. Pins 9, 11 and 13 are neighbours on the odd-numbered row of the header, and pin 14 is next to pin 13 on the even row, so all four wires fit in the 2×3 block of pins 9–14. The pairing button's pin 15 is next to pin 13; its ground is pin 20, three pins further down the even row (pin 14 already takes the LED). The service user must be in group <code>gpio</code> to use the lines.</p>
-  <p>What the button does: a short press starts a recording, the next short press stops and saves it, and holding it for 5 s saves any recording and powers the Pi down.</p>
-  <p>What the pairing button does: a short press opens the Bluetooth pairing window for 2 minutes (as <code>tools/pair.sh</code>); holding it for 5 s first forgets every bonded phone, then opens the window (as <code>tools/pair.sh --forget</code>; for a phone that was unpaired on its side, or a lost one). Neither changes a running recording. It is optional: if its line cannot be used, dLidar only warns.</p>
-  <p>What the LED shows (the first matching row wins):</p>
-  <div class="table-wrap"><table>
-    <tr><th>LED</th><th>Meaning</th></tr>
-    <tr><td><b>on</b></td><td>a recording was started (also while the sensor starts up)</td></tr>
-    <tr><td><b>blinking</b> (2 Hz)</td><td>the recording is being saved</td></tr>
-    <tr><td><b>three fast flashes</b>, then off</td><td>the recording failed</td></tr>
-    <tr><td><b>two short flashes every second</b></td><td>the Bluetooth pairing window is open (shown while idle, and after a failure's flashes)</td></tr>
-    <tr><td><b>off</b></td><td>idle</td></tr>
-  </table></div>
+  <p>The button needs no resistor: dLidar switches on the Pi's internal pull-up, and the contact pulls the line to GND. Pins 9 and 11 are neighbours on the odd-numbered row of the header. The service user must be in group <code>gpio</code> to use the line.</p>
+  <p>What the pairing button does: a short press opens the Bluetooth pairing window for 2 minutes (as <code>tools/pair.sh</code>); holding it for 5 s first forgets every bonded phone, then opens the window (as <code>tools/pair.sh --forget</code>; for a phone that was unpaired on its side, or a lost one). Neither changes a running recording. It is optional: if its line cannot be used, dLidar only warns, and <code>tools/pair.sh</code> still opens the window.</p>
+  <p>The Pi's temperature and fan reach the phone too (the <code>system</code> event, read every 5 s): the CPU temperature, the fan's drive in percent and its speed in rpm.</p>
 
   <h2 id="service">Running as a service</h2>
-  <p>On the device, dLidar runs as a systemd service: it starts at boot, recovers any unfinished recording, opens the sensor, the button and the LED, and waits. There is no length limit; a recording runs until it is stopped.</p>
+  <p>On the device, dLidar runs as a systemd service: it starts at boot, recovers any unfinished recording, opens the phone link and the pairing button, watches the sensor, and waits for the phone. There is no length limit; a recording runs until it is stopped.</p>
   <div class="table-wrap"><table>
-    <tr><th>You do</th><th>dLidar does</th><th>LED</th></tr>
-    <tr><td>short press (Idle)</td><td>starts a recording: sensor start-up, then recording</td><td>on</td></tr>
-    <tr><td>short press (recording)</td><td>stops it and saves the files (LAZ finalization takes about 0.3× the recording time on the Mid-360S)</td><td>blinking, then off</td></tr>
-    <tr><td>short press (saving)</td><td>nothing: the press is ignored</td><td>blinking</td></tr>
-    <tr><td>hold 5 s</td><td>saves any recording, then powers the Pi down</td><td>blinking, then off</td></tr>
-    <tr><td>—</td><td>a recording failed (sensor not found, no points for 10 s, storage error)</td><td>3 fast flashes, then off</td></tr>
-    <tr><td>—</td><td>the disk is nearly full (less than half the points temp file plus 500 MB free): stops and saves the recording</td><td>blinking, then off</td></tr>
+    <tr><th>The phone sends / happens</th><th>dLidar does</th></tr>
+    <tr><td><code>recording.start</code> (idle or error)</td><td>starts a recording: sensor start-up, then recording</td></tr>
+    <tr><td><code>recording.stop</code> (recording)</td><td>stops it and saves the files (LAZ finalization takes about 0.3× the recording time on the Mid-360S)</td></tr>
+    <tr><td><code>recording.stop</code> (error)</td><td>clears the error: back to idle</td></tr>
+    <tr><td><code>system.shutdown</code></td><td>saves any recording, then powers the Pi down</td></tr>
+    <tr><td>—</td><td>a recording failed (sensor not found, no points for 10 s, storage error): error, with a warning to the phone</td></tr>
+    <tr><td>—</td><td>the disk is nearly full (less than half the points temp file plus 500 MB free): stops and saves the recording</td></tr>
   </table></div>
-  <p>A press during the sensor start-up stops the recording before it begins (no files). systemd's stop (shutdown, <code>systemctl stop dlidar</code>) saves a running recording before dLidar exits.</p>
+  <p>A stop during the sensor start-up stops the recording before it begins (no files). systemd's stop (shutdown, <code>systemctl stop dlidar</code>) saves a running recording before dLidar exits.</p>
   <p><b>Before installing</b>, make sure Bluetooth is on for the phone link: <code>/boot/firmware/config.txt</code> must not contain <code>dtoverlay=disable-bt</code> (nor a UART overlay that takes GPIO 17, such as <code>dtoverlay=uart0,ctsrts</code>), and <code>systemctl is-enabled bluetooth</code> must say <code>enabled</code>.</p>
   <p><b>Install</b> (once, on the device; replace <code>USER</code> and <code>REPO</code> in the three files with the user name and the repository path):</p>
-<pre><code>sudo usermod -aG gpio USER                    # the button and LED lines
+<pre><code>sudo usermod -aG gpio USER                    # the pairing button's line
 sudo cp systemd/dlidar.service /etc/systemd/system/
-sudo cp systemd/50-dlidar-poweroff.rules /etc/polkit-1/rules.d/   # long press may power down
+sudo cp systemd/50-dlidar-poweroff.rules /etc/polkit-1/rules.d/   # the phone may power down
 sudo cp systemd/40-dlidar-network.rules /etc/polkit-1/rules.d/    # the phone may set up Wi-Fi
 # Bluetooth LE only: the phone link needs no classic Bluetooth (one pairing
 # prompt fewer, no second name):
@@ -243,14 +228,14 @@ sudo systemctl restart bluetooth
 sudo systemctl daemon-reload
 sudo systemctl enable --now dlidar
 journalctl -fu dlidar                          # what it does, live</code></pre>
-  <p>The two polkit rules give the service user exactly two rights, because a service has no login session and the system's defaults allow it nothing: powering the Pi down (the long press and the phone's <code>system.shutdown</code>) and adding and joining Wi-Fi networks for the phone (<code>wifi.connect</code>). Without the network rule everything else works, and a Wi-Fi join from the phone fails with a message naming the rule.</p>
+  <p>The two polkit rules give the service user exactly two rights, because a service has no login session and the system's defaults allow it nothing: powering the Pi down (the phone's <code>system.shutdown</code>) and adding and joining Wi-Fi networks for the phone (<code>wifi.connect</code>). Without the network rule everything else works, and a Wi-Fi join from the phone fails with a message naming the rule.</p>
   <p>Check it: <code>systemctl is-enabled dlidar</code> says <code>enabled</code>, <code>tools/phone_client.py status.get</code> answers through <code>/run/dlidar/dlidar.sock</code>, and the phone app finds <code>dLidar</code>. After a reboot it is there again without anyone logging in. The unit starts after <code>bluetooth.service</code> and gives the service user the groups <code>gpio</code>, <code>bluetooth</code> and <code>systemd-journal</code>. The last one lets the phone's log show systemd's own lines about dLidar (started, crashed, restarted); it may read the whole system journal, but dLidar sends the phone only its own unit's lines. Without it the phone's log still works, with dLidar's own lines only.</p>
   <p><b>After an update that changes <code>systemd/dlidar.service</code></b>, install it again: <code>sudo cp systemd/dlidar.service /etc/systemd/system/</code> (with <code>USER</code> and <code>REPO</code> replaced), <code>sudo systemctl daemon-reload</code>, <code>sudo systemctl restart dlidar</code>.</p>
-  <p><b>Only one dLidar at a time.</b> While the service runs, a second <code>./bin/dLidar</code> cannot take the button line and stops. For a test over SSH without the service: <code>sudo systemctl stop dlidar</code>, then <code>./bin/dLidar --once</code> starts one recording at once and saves it on Ctrl-C; afterwards <code>sudo systemctl start dlidar</code>. Without access to the GPIO lines, the service mode stops with a message naming the <code>gpio</code> group; without the LED (wrong pin, not wired) it runs anyway with a warning.</p>
+  <p><b>Only one dLidar at a time.</b> Every dLidar holds a lock on <code>~/PointCloudDump/.dlidar.lock</code> while it runs; a second <code>./bin/dLidar</code> next to the service stops at once (<code>Another dLidar is running …</code>), before it touches a leftover recording or the sensor. For a test over SSH without the service: <code>sudo systemctl stop dlidar</code>, then <code>./bin/dLidar --once</code> starts one recording at once and saves it on Ctrl-C; afterwards <code>sudo systemctl start dlidar</code>. Without the pairing button (no access to the GPIO line, wrong pin) dLidar runs anyway with a warning.</p>
   <p><b>Pairing a phone:</b> press the pairing button, or run <code>tools/pair.sh</code> on the Pi. The script sends dLidar the signal <code>SIGUSR1</code> (no sudo: the service runs as your user), which opens the pairing window for 2 minutes. Within that time, connect with the app and tap <b>Pair</b>. A phone that was unpaired on its side needs a 5 s hold of the pairing button or <code>tools/pair.sh --forget</code> (signal <code>SIGUSR2</code>) instead: dLidar forgets every bonded phone, then opens the window. <code>journalctl -u dlidar</code> shows <code>Bluetooth: forgot N phones</code>, <code>Bluetooth pairing started</code>, <code>Bluetooth: paired with …</code> and <code>Bluetooth pairing ended</code>.</p>
 
   <h2 id="phone">Phone link</h2>
-  <p>A phone app (or any client) can watch the scanner: its state, the progress of a recording, warnings, the end-of-recording summary, the free space and which sensor it has. It can also start and stop a recording (<code>recording.start</code>, <code>recording.stop</code>), exactly as a short press of the button does: any bonded phone and any local client may. dLidar logs who did it (<code>phone: start</code>, <code>local client: stop</code>, or <code>phone: start ignored, recording</code> when there was nothing to do); a start while the last recording is still being saved is refused with <code>busy</code>. It can power the scanner off (<code>system.shutdown</code>), exactly as holding the button for 5 s does: any recording is stopped and saved first, then the Pi powers down, at least 2 s after the answer (<code>phone: shutdown, saving any recording and powering down</code>). It can list the recordings on the scanner (every folder in <code>~/PointCloudDump/</code>, newest first, with date and size), rename one (the folder only; a folder renamed away from <code>&lt;station&gt;-scan-&lt;nr&gt;</code> no longer counts for numbering) delete one for good, and read one's summary with every warning and error raised during it (<code>scans.list</code>, <code>scans.rename</code>, <code>scans.delete</code>, <code>scans.summary</code>); the scan being recorded or saved is refused with <code>busy</code> and a warning in the log. It can put the scanner on a Wi-Fi network and read the scanner's log (below). The messages are documented in <a href="phone-protocol.md"><code>docs/phone-protocol.md</code></a>.</p>
+  <p>A phone app (or any client) can watch the scanner: its state, the progress of a recording, warnings, the end-of-recording summary, the free space and which sensor it has. It can also start and stop a recording (<code>recording.start</code>, <code>recording.stop</code>): any bonded phone and any local client may. dLidar logs who did it (<code>phone: start</code>, <code>local client: stop</code>, or <code>phone: start ignored, recording</code> when there was nothing to do); a start while the last recording is still being saved is refused with <code>busy</code>. It can power the scanner off (<code>system.shutdown</code>): any recording is stopped and saved first, then the Pi powers down, at least 2 s after the answer (<code>phone: shutdown, saving any recording and powering down</code>). It can list the recordings on the scanner (every folder in <code>~/PointCloudDump/</code>, newest first, with date and size), rename one (the folder only; a folder renamed away from <code>&lt;station&gt;-scan-&lt;nr&gt;</code> no longer counts for numbering) delete one for good, and read one's summary with every warning and error raised during it (<code>scans.list</code>, <code>scans.rename</code>, <code>scans.delete</code>, <code>scans.summary</code>); the scan being recorded or saved is refused with <code>busy</code> and a warning in the log. It sees the scanner computer's temperature and fan (<code>system</code>). It can put the scanner on a Wi-Fi network and read the scanner's log (below). The messages are documented in <a href="phone-protocol.md"><code>docs/phone-protocol.md</code></a>.</p>
   <ul>
     <li><b>Local socket.</b> dLidar listens on <code>dlidar.sock</code> in <code>/run/dlidar/</code> (as a service) or in <code>$XDG_RUNTIME_DIR</code> (run by hand, e.g. <code>/run/user/1001/</code>), readable only by its user (mode 0600), for at most 4 clients. The file is removed on a clean exit; a leftover from a killed run is replaced. If another dLidar already answers there, or there is no such directory, dLidar prints <code>WARNING: no phone socket (...)</code> and records as usual.</li>
     <li><b>Bluetooth LE.</b> While dLidar runs (<code>[phone] ble = true</code>, the default) the phone finds it as <code>dLidar</code> (<code>[phone] name</code>) and gets the same messages, one phone at a time. Only a <b>bonded</b> phone gets anything. To bond a phone: press the pairing button (or run <code>tools/pair.sh</code>), and within 2 minutes connect with the app and tap <b>Pair</b> in Android's prompt (Just Works, no PIN). dLidar prints when the window opens, when the phone paired and when the window closes. A phone that was unpaired on the phone pairs again after a 5 s hold of the pairing button (or <code>tools/pair.sh --forget</code>): dLidar first removes every bonded phone on the Pi, and prints how many (BlueZ cannot pair a phone again over its own old bond; the attempt fails with "DHKey check failed"), then opens the window. The Pi's Bluetooth name becomes the <code>[phone] name</code> too. Outside the window the Pi refuses every pairing, also if another program tries to allow it. Bluetooth problems (no adapter, Bluetooth off, bluetoothd restarted) only print a warning; dLidar records as usual and comes back on its own.</li>
@@ -279,7 +264,7 @@ tools/phone_client.py --follow wifi.connect '{"ssid":"Home","security":"wpa2-psk
 tools/phone_client.py log.get '{"limit":5,"level":"warning"}'   # the newest warnings; "more" pages back
 tools/phone_client.py --follow             # every event until Ctrl-C
 tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just starting</code></pre>
-  <p>No phone client can slow down a recording, and it can end one only with <code>recording.stop</code> or <code>system.shutdown</code>, which save it like the button: the link runs on its own thread, a client that stops reading gets no events until it reads again (and is disconnected if it falls far behind), and a client's requests are answered from a copy of the state. Building it needs <code>libglib2.0-dev</code> (GLib's GIO, also used for Bluetooth), <code>libsystemd-dev</code> (the journal, for <code>log.get</code>) and the <code>external/json</code> submodule (<code>git submodule update --init --recursive</code>).</p>
+  <p>No phone client can slow down a recording, and it can end one only with <code>recording.stop</code> or <code>system.shutdown</code>, which save it: the link runs on its own thread, a client that stops reading gets no events until it reads again (and is disconnected if it falls far behind), and a client's requests are answered from a copy of the state. Building it needs <code>libglib2.0-dev</code> (GLib's GIO, also used for Bluetooth), <code>libsystemd-dev</code> (the journal, for <code>log.get</code>) and the <code>external/json</code> submodule (<code>git submodule update --init --recursive</code>).</p>
 
   <h2 id="recording">A recording, step by step</h2>
   <p>The colour on the left of each step shows which layer does the work (see <a href="#architecture">Architecture</a>).</p>
@@ -319,7 +304,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <div class="down">↓ queue (a separate writer thread, so a slow SD card never delays reading packets)</div>
     <div class="stage adapt"><div class="who">7. Writing<small>FileRecordingStorage</small></div>
       <div class="what">IMU rows are appended to <code>imuNNNN.csv</code>. Points go in raw form to <code>points_tempNNNN.bin</code>, and the packet log and packet state rows are written alongside. Everything on disk is always in a state that can be recovered.</div></div>
-    <div class="down">↓ on a stop: the button, the phone's <code>recording.stop</code>, Ctrl-C/SIGTERM, low disk space (there is no length limit)</div>
+    <div class="down">↓ on a stop: the phone's <code>recording.stop</code> or <code>system.shutdown</code>, Ctrl-C/SIGTERM, low disk space (there is no length limit)</div>
     <div class="stage adapt"><div class="who">8. Finishing<small>Finalizing · laz_encoder</small></div>
       <div class="what">The L2 stops rotating. The last chunk, the IMU timing summary and <code>timingNNNN.json</code> are written. The temporary point file is compressed into <code>lidarNNNN.laz</code> (written as <code>.laz.tmp</code>, renamed when complete) and is deleted last. The state returns to Idle.</div></div>
   </div>
@@ -353,7 +338,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
   <h2 id="safety">Stops, crashes and failures</h2>
   <div class="table-wrap"><table>
     <tr><th>Event</th><th>What happens</th></tr>
-    <tr><td>Button press, the phone's <code>recording.stop</code>, Ctrl-C (or SIGTERM / SIGHUP) once</td><td>Normal stop: the recording is finished and all files are complete. A signal also ends the service.</td></tr>
+    <tr><td>The phone's <code>recording.stop</code>, Ctrl-C (or SIGTERM / SIGHUP) once</td><td>Normal stop: the recording is finished and all files are complete. A signal also ends the service.</td></tr>
     <tr><td>Disk nearly full (less than half the points temp file plus 500 MB free)</td><td>Stopped and saved like a normal stop, with a warning.</td></tr>
     <tr><td>Ctrl-C twice</td><td>The process is killed at once. The next start finishes the leftover recording inside its scan folder (one of an older build into <code>recovered_&lt;time&gt;/</code>), or run <code>./bin/dLidar --finalize</code> to finish it in place.</td></tr>
     <tr><td>Crash or power loss</td><td>Like a kill. A crash also cuts the CSV back to its last complete row. On the next start the points are recovered and a partial last CSV row is trimmed.</td></tr>
@@ -367,10 +352,10 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
   </table></div>
 
   <h2 id="architecture">Architecture</h2>
-  <p>The code follows <b>Clean Architecture</b> (Robert C. Martin): the rules of recording sit in the middle and know nothing about the L2, files or the console; those sit outside and plug in through interfaces (<i>ports</i>). That way the LiDAR can be replaced and buttons, LEDs or a phone link can be added without touching the recording logic.</p>
+  <p>The code follows <b>Clean Architecture</b> (Robert C. Martin): the rules of recording sit in the middle and know nothing about the L2, files or the console; those sit outside and plug in through interfaces (<i>ports</i>). That way the LiDAR can be replaced and a button or a phone link can be added without touching the recording logic.</p>
 
   <div class="ring root"><div class="label">app <small>· composition root · <code>src/app/</code></small></div>
-    <div class="items">main.cpp (command line, wiring), device_config.h (default IPs, mount, pins, IMU setting), settings.cpp, sensor_factory.cpp, button_commands.h, pairing_button_commands.h, signals.h</div>
+    <div class="items">main.cpp (command line, wiring), device_config.h (default IPs, mount, pins, IMU setting), settings.cpp, sensor_factory.cpp, pairing_button_commands.h, instance_lock.h, signals.h</div>
     <div class="ring adapt"><div class="label">adapters <small>· the outside world · <code>src/adapters/</code></small></div>
       <div class="items">unitree_l2/ (the sensor, Unitree SDK), storage/ (files, LAZ via LASzip, recovery), console/ (texts)</div>
       <div class="ring app"><div class="label">application <small>· use cases and ports · <code>src/application/</code></small></div>
@@ -390,9 +375,10 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <tr><th>Port (interface)</th><th>What the core asks of it</th><th>Implemented by</th></tr>
     <tr><td><code>LidarSensor</code></td><td>Start up, hand out one packet at a time with its arrival time, give the IMU samples and the points in the sensor frame and SI units, stop.</td><td><code>UnitreeL2Sensor</code> (live L2 or a replayed packet log), <code>LivoxMid360sSensor</code> (live Mid-360S or a replayed packet log); <code>FakeSensor</code> in tests</td></tr>
     <tr><td><code>RecordingStorage</code></td><td>Open a recording, append chunks, close, recover leftovers.</td><td><code>FileRecordingStorage</code>; <code>MemoryStorage</code> in tests</td></tr>
-    <tr><td><code>DeviceEvents</code></td><td>Receive state changes, warnings, progress and the end-of-recording summary.</td><td><code>ConsoleEvents</code>, <code>StatusLed</code>, <code>PhoneEvents</code></td></tr>
+    <tr><td><code>DeviceEvents</code></td><td>Receive state changes, warnings, progress and the end-of-recording summary.</td><td><code>ConsoleEvents</code>, <code>PhoneEvents</code></td></tr>
     <tr><td><code>DeviceControl</code></td><td>Start and stop a recording, report the state (for every input channel).</td><td><code>ScannerController</code></td></tr>
     <tr><td><code>StorageSpace</code></td><td>Tell the free space where the recordings go (for the phone).</td><td><code>FileRecordingStorage</code></td></tr>
+    <tr><td><code>SystemSensors</code></td><td>Read the computer's CPU temperature and fan (for the phone).</td><td><code>SysfsSystemSensors</code> (the Pi 5's sysfs); a fake in tests</td></tr>
   </table></div>
 
   <h2 id="where">Where each function lives</h2>
@@ -425,6 +411,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <tr><td>Wi-Fi setup from the phone: the argument rules, one join at a time, what <code>wifi.status</code> reports</td><td>application</td><td><code>application/remote/wifi_setup.h</code> (port <code>application/ports/wifi_manager.h</code>)</td></tr>
     <tr><td>Joining a network through NetworkManager: saved only when joined, the previous network rejoined after a failure</td><td>adapter</td><td><code>adapters/networkmanager/</code> (<code>nmcli_wifi.cpp</code>, <code>nmcli_helpers.cpp</code>, <code>command_runner.cpp</code>)</td></tr>
     <tr><td>Reading the scanner's log for the phone: which lines, pages, levels</td><td>adapter</td><td><code>adapters/journal/</code> (<code>journal_reader.cpp</code>, <code>journal_text.cpp</code>; port <code>application/ports/log_reader.h</code>); the page within one message in <code>adapters/phone/protocol_codec.cpp</code></td></tr>
+    <tr><td>The Pi's temperature and fan: when a change goes to the phone; reading sysfs</td><td>application, adapter</td><td><code>application/device/system_monitor.h</code>, <code>adapters/system/sysfs_system_sensors.cpp</code></td></tr>
     <tr><td>Bluetooth LE: one phone at a time, pacing, the pairing window, forgetting the phones</td><td>adapter</td><td><code>adapters/phone/ble_link.cpp</code>, <code>bluez_peripheral.cpp</code></td></tr>
     <tr><td>What the pairing button does (short: the window; 5 s: forget, then the window)</td><td>app</td><td><code>app/pairing_button_commands.h</code></td></tr>
     <tr><td>Configuration, command line, signals</td><td>app</td><td><code>app/device_config.h</code>, <code>main.cpp</code>, <code>signals.h</code></td></tr>
@@ -435,25 +422,25 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <span class="s">Idle</span><span class="a">→</span><span class="s">Preparing</span><span class="a">→</span><span class="s">Recording</span><span class="a">→</span><span class="s">Finalizing</span><span class="a">→</span><span class="s">Idle</span>
     <span class="a">&nbsp;or&nbsp;</span><span class="s err">Error</span>
   </div>
-  <p>The <code>ScannerController</code> holds the state. It accepts a start only in Idle or Error and runs one recording at a time. Each input channel (the stop signals, the push button, the phone's <code>recording.start</code> / <code>recording.stop</code>) calls <code>StartRecording</code> / <code>StopRecording</code> from its own thread.</p>
+  <p>The <code>ScannerController</code> holds the state. It accepts a start only in Idle or Error and runs one recording at a time. Each input channel (the stop signals, the phone's <code>recording.start</code> / <code>recording.stop</code>) calls <code>StartRecording</code> / <code>StopRecording</code> from its own thread.</p>
   <div class="table-wrap"><table>
     <tr><th>Thread</th><th>Does</th></tr>
     <tr><td>main</td><td>Wiring, then waits for the recording to end.</td></tr>
     <tr><td>controller worker</td><td>Runs the recordings: sensor start-up, packet loop, timing, chunking, and sends the events.</td></tr>
     <tr><td>writer (one per recording)</td><td>Hands the chunks to the storage, so a slow SD card never delays packet reading.</td></tr>
     <tr><td>blind-passage detector (one per recording)</td><td>Computes one reading per second of points (about 0.12 s each on the Pi 5); when busy it skips a second, never delaying the recording.</td></tr>
-    <tr><td>one per async output channel</td><td>Delivers events to that channel (LEDs, phone) through a small queue; a slow or broken channel never affects a recording.</td></tr>
+    <tr><td>one per async output channel</td><td>Delivers events to that channel (the phone link) through a small queue; a slow or broken channel never affects a recording.</td></tr>
     <tr><td>phone loop</td><td>Runs the phone link (GLib main loop): the socket, Bluetooth LE, the requests, the events for each client, <code>log.get</code>.</td></tr>
-    <tr><td>button (one per button)</td><td>Reads the push button or the pairing button and turns presses into commands.</td></tr>
-    <tr><td>status LED</td><td>Drives the LED every 50 ms from the state it was told.</td></tr>
+    <tr><td>pairing button</td><td>Reads the pairing button and turns presses into the pairing window.</td></tr>
+    <tr><td>system monitor</td><td>Reads the Pi's CPU temperature and fan every 5 s (<code>SystemMonitor</code> over the <code>SystemSensors</code> port, sysfs in <code>adapters/system/</code>) and publishes each change the user would see to the phone.</td></tr>
     <tr><td>Wi-Fi worker</td><td>Runs a <code>wifi.connect</code> join through <code>nmcli</code>, or refreshes the cached link every 5 s.</td></tr>
   </table></div>
 
   <h2 id="extend">Adding features</h2>
   <ul>
     <li><b>Another LiDAR:</b> a new adapter folder implementing <code>LidarSensor</code> with its <code>RecordingProfile</code>, a case in <code>app/sensor_factory.cpp</code> and a section in the settings. No change to the core (the Mid-360S was added this way).</li>
-    <li><b>Another input:</b> an adapter that calls <code>StartRecording</code> / <code>StopRecording</code> from its own thread, like the push button (<code>adapters/gpio/button_input.cpp</code>, <code>app/button_commands.h</code>), or, for a remote client, <code>DeviceApi::Start</code> / <code>Stop</code> like the phone link's commands.</li>
-    <li><b>LEDs or a phone link (output):</b> an adapter implementing <code>DeviceEvents</code>, registered with <code>hub.AddAsync(...)</code>.</li>
+    <li><b>Another input:</b> an adapter that calls <code>StartRecording</code> / <code>StopRecording</code> from its own thread, like the signals (<code>app/signals.h</code>), or, for a remote client, <code>DeviceApi::Start</code> / <code>Stop</code> like the phone link's commands.</li>
+    <li><b>Another output (like the phone link):</b> an adapter implementing <code>DeviceEvents</code>, registered with <code>hub.AddAsync(...)</code>.</li>
   </ul>
   <p>New code and refactors follow the SOLID principles: one job per class, new features as new adapters instead of core edits, every port implementation interchangeable with the others, small ports with defaults for optional capabilities, and the core depending only on ports. See "SOLID" in <code>docs/architecture.md</code>.</p>
   <div class="card caveat">Refactors must not change any recording. <code>tools/golden_replay.sh</code> replays a real packet log through an older build and the current one and compares every file byte by byte. See <a href="tools.html">tools.html</a>.</div>
@@ -483,7 +470,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
   </table></div>
   <p>Every signal has a <b>default action</b>. For all the signals above, the default is to kill the process at once, so no destructors run, buffers aren't flushed and files aren't closed. A program can install its own handler with <code>sigaction()</code> to replace that default. The two exceptions are <code>SIGKILL</code> (<code>kill -9</code>) and power loss: nothing can catch those.</p>
 
-  <p><b>Why dLidar needs them.</b> A recording does a lot of work at the end. <code>points_tempNNNN.bin</code> is read twice and encoded into <code>lidarNNNN.laz.tmp</code>, which is then renamed. The IMU CSV and <code>timingNNNN.json</code> get finished, and the temp file is deleted last. Without handlers, Ctrl-C would kill the process mid-recording and leave a raw temp file, no LAZ, and possibly a half-written CSV row that dMapper would choke on. Today signals are also the only way to stop a recording early (there's no push button yet). On the headless Pi, <code>SIGTERM</code> from systemd or <code>SIGHUP</code> from a dropped SSH session are the realistic ways a capture ends.</p>
+  <p><b>Why dLidar needs them.</b> A recording does a lot of work at the end. <code>points_tempNNNN.bin</code> is read twice and encoded into <code>lidarNNNN.laz.tmp</code>, which is then renamed. The IMU CSV and <code>timingNNNN.json</code> get finished, and the temp file is deleted last. Without handlers, Ctrl-C would kill the process mid-recording and leave a raw temp file, no LAZ, and possibly a half-written CSV row that dMapper would choke on. On the headless Pi, <code>SIGTERM</code> from systemd or <code>SIGHUP</code> from a dropped SSH session are the realistic ways a capture ends.</p>
 
   <p><code>main.cpp</code> calls <code>InstallSignalHandlers()</code> (<code>src/app/signals.h</code>) as its first statement, before anything can be recorded. It installs two groups of handlers and ignores one signal.</p>
 
@@ -499,7 +486,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     WriteStderr("\nStop requested, finishing the recording ...");
 }</code></pre>
   <ul>
-    <li><b>The first signal</b> only sets an <code>std::atomic&lt;bool&gt;</code> flag. The handler does no cleanup itself. The rest of the program checks the flag at safe points. If the stop came during recovery or the L2 start-up, <code>main.cpp</code> exits without creating any files, because an empty file pair would end up in dMapper's input. During a recording, <code>main.cpp</code> hands <code>&amp;StopRequested()</code> to the <code>ScannerController</code>. It becomes a <code>StopToken</code> (<code>application/ports/stop_token.h</code>) that <code>RecordSession</code> checks in its packet loop. When the flag is set, the loop ends and the <b>normal</b> shutdown path runs: drain the queue, flush the writer, finalize the LAZ. A recording stopped by Ctrl-C or SIGTERM is therefore identical in format to one stopped with the button.</li>
+    <li><b>The first signal</b> only sets an <code>std::atomic&lt;bool&gt;</code> flag. The handler does no cleanup itself. The rest of the program checks the flag at safe points. If the stop came during recovery or the L2 start-up, <code>main.cpp</code> exits without creating any files, because an empty file pair would end up in dMapper's input. During a recording, <code>main.cpp</code> hands <code>&amp;StopRequested()</code> to the <code>ScannerController</code>. It becomes a <code>StopToken</code> (<code>application/ports/stop_token.h</code>) that <code>RecordSession</code> checks in its packet loop. When the flag is set, the loop ends and the <b>normal</b> shutdown path runs: drain the queue, flush the writer, finalize the LAZ. A recording stopped by Ctrl-C or SIGTERM is therefore identical in format to one stopped from the phone.</li>
     <li><b>A second signal</b> means the user really wants out, for example because finalizing hangs. The handler restores the default action (<code>SIG_DFL</code>) and re-raises the signal, and the process dies. That's safe because of recovery: on the next start, the leftover <code>points_tempNNNN.bin</code> is finalized into <code>recovered_&lt;time&gt;/</code>.</li>
   </ul>
 
@@ -523,7 +510,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <li><b>The crash data is pre-computed into atomics.</b> The fatal handler can't ask the writer object anything. It only reads two lock-free values that the writer kept current, then makes one system call.</li>
     <li><b>The statics are initialized up front.</b> <code>InstallSignalHandlers()</code> calls <code>StopRequested()</code>, <code>CrashTruncateFd()</code> and <code>CrashTruncateSize()</code> once beforehand. The first call to a function-local static runs a guarded initialization that may take a lock, and that must not happen for the first time inside a handler.</li>
   </ul>
-  <p><b>How it fits the architecture.</b> Signals belong to the operating system, so they're handled in <code>src/app</code>, not in the core. The application layer never sees a signal: it only gets an abstract <code>StopToken</code>. Signals are just the first <b>input channel</b> of the <code>ScannerController</code>. The push button and the phone call <code>StartRecording</code> / <code>StopRecording</code> on the same interface, and the recording code didn't need to change for them.</p>
+  <p><b>How it fits the architecture.</b> Signals belong to the operating system, so they're handled in <code>src/app</code>, not in the core. The application layer never sees a signal: it only gets an abstract <code>StopToken</code>. Signals are just the first <b>input channel</b> of the <code>ScannerController</code>. The phone calls <code>StartRecording</code> / <code>StopRecording</code> on the same interface, and the recording code didn't need to change for them.</p>
   <div class="table-wrap"><table>
     <tr><th>Event</th><th>What happens</th><th>Result on disk</th></tr>
     <tr><td>Ctrl-C / <code>kill</code> / SSH drop (first)</td><td>flag set → loop ends → normal finalize</td><td>complete <code>lidar</code> / <code>imu</code> / <code>timing</code> set</td></tr>
@@ -541,7 +528,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
   <ul>
     <li>A <b>mutex</b> (<code>std::mutex</code>) protects the queue: only one thread at a time may push or pop. <code>std::lock_guard</code> / <code>std::unique_lock</code> take the lock and release it automatically at the end of the scope.</li>
     <li>A <b>condition variable</b> (<code>std::condition_variable</code>) lets the consumer sleep until there is work: the writer waits with <code>cv_.wait(lock, [&amp;]{ return !queue_.empty() || !capturing_; })</code> and the capture thread wakes it after each push. The predicate guards against spurious wake-ups and tells the writer when to stop.</li>
-    <li><b>Two queue policies.</b> The chunk queue in <code>RecordSession</code> is unbounded and <i>never</i> drops data; it only warns past 50 waiting chunks. The queues of async output channels in <code>EventHub</code> are bounded (64 events) and drop the <i>oldest</i> event when full, because a stuck LED or Bluetooth link must never block or slow a recording.</li>
+    <li><b>Two queue policies.</b> The chunk queue in <code>RecordSession</code> is unbounded and <i>never</i> drops data; it only warns past 50 waiting chunks. The queues of async output channels in <code>EventHub</code> are bounded (64 events) and drop the <i>oldest</i> event when full, because a stuck Bluetooth link must never block or slow a recording.</li>
   </ul>
   <p>The <code>ScannerController</code> uses the same tools for its state: every command takes the mutex, reads the state and decides (a start is accepted only in Idle or Error), so commands from several input channels can't race each other.</p>
 

@@ -10,9 +10,9 @@
 
 namespace dlidar::gpio
 {
-    // The push button as an input channel: its own thread reads the line,
+    // The pairing button as an input channel: its own thread reads the line,
     // PressDetector turns the changes into presses, and the callbacks run
-    // on that thread (they may block, e.g. to wait until a recording is saved).
+    // on that thread.
     class ButtonInput
     {
     public:

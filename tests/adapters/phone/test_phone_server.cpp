@@ -284,6 +284,61 @@ void TestMailboxOverflow()
     r.server.OnMailbox();
     v = c.Lines();
     CHECK(!v.empty() && v[0]["event"] == "sensor" && v[0]["data"]["cause"] == "gone.", "the sensor status kept");
+
+    // And the latest system health.
+    SystemHealth h;
+    h.cpu_temp_c = 61.5;
+    r.events.OnSystem(h);
+    for (size_t i = 0; i < Mailbox::kMaxEvents + 1; i++)
+        r.events.OnWarning({WarningKind::StorageSlow, "slow " + std::to_string(i)});
+    r.server.OnMailbox();
+    v = c.Lines();
+    CHECK(!v.empty() && v[0]["event"] == "system" && v[0]["data"]["cpu_temp_c"] == 61.5, "the system health kept");
+}
+
+void TestSystemHealth()
+{
+    printf("system: event, status.get field, hello, latest kept for a backlogged client\n");
+    Rig r;
+    FakeConnection c, slow;
+    r.server.OnOpen(c);
+    r.server.OnBytes(c, "{\"v\":1,\"id\":1,\"cmd\":\"status.get\"}\n");
+    std::vector<Json> v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"].contains("system") && v[0]["result"]["system"].is_null(),
+          "no reading yet: null");
+    r.server.OnBytes(c, "{\"v\":1,\"id\":2,\"cmd\":\"hello\"}\n");
+    v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"]["events"].size() == 6 && v[0]["result"]["events"][5] == "system",
+          "hello lists the system event");
+
+    r.server.OnOpen(slow);
+    slow.stalled = true;
+    slow.unread = PhoneServer::kEventBacklogBytes + 1;
+    SystemHealth warm, hot;
+    warm.cpu_temp_c = 47.9;
+    warm.fan_percent = 29;
+    warm.fan_rpm = 3180;
+    hot.cpu_temp_c = 71.0;
+    hot.fan_percent = 69;
+    r.events.OnSystem(warm);
+    r.events.OnSystem(hot);
+    r.server.OnMailbox();
+    v = c.Lines();
+    CHECK(v.size() == 2 && v[0]["event"] == "system" && v[0]["data"]["cpu_temp_c"] == 47.9 &&
+              v[0]["data"]["fan_percent"] == 29 && v[0]["data"]["fan_rpm"] == 3180,
+          "the first reading");
+    CHECK(v.size() == 2 && v[1]["data"]["fan_percent"] == 69 && v[1]["data"]["fan_rpm"].is_null(), "no rpm: null");
+    r.server.OnBytes(c, "{\"v\":1,\"id\":3,\"cmd\":\"status.get\"}\n");
+    v = c.Lines();
+    CHECK(v.size() == 1 && v[0]["result"]["system"]["cpu_temp_c"] == 71.0, "status.get has the latest");
+
+    slow.stalled = false;
+    slow.unread = 0;
+    r.server.OnWritable(slow);
+    v = slow.Lines();
+    CHECK(v.size() == 1 && v[0]["event"] == "system" && v[0]["data"]["cpu_temp_c"] == 71.0 &&
+              v[0].value("dropped", 0) == 1,
+          "a backlogged client gets the latest, the older one counted");
 }
 
 void TestSensorStatus()
@@ -297,7 +352,7 @@ void TestSensorStatus()
     CHECK(v.size() == 1 && v[0]["result"]["sensor"].is_null(), "no sensor status yet: null");
     r.server.OnBytes(c, "{\"v\":1,\"id\":2,\"cmd\":\"hello\"}\n");
     v = c.Lines();
-    CHECK(v.size() == 1 && v[0]["result"]["events"].size() == 5 && v[0]["result"]["events"][4] == "sensor",
+    CHECK(v.size() == 1 && v[0]["result"]["events"].size() == 6 && v[0]["result"]["events"][4] == "sensor",
           "hello lists the sensor event");
 
     r.server.OnOpen(slow);
@@ -1087,6 +1142,7 @@ int main()
     TestMailboxOverflow();
     TestStatusAndRequests();
     TestSensorStatus();
+    TestSystemHealth();
     TestRecordingCommands();
     TestShutdown();
     TestScans();

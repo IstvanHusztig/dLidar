@@ -101,7 +101,7 @@ Between recordings (openspec `scanner-recovery`) the service keeps the SDK conne
 - **IMU:** 500 Hz in the IMU CSV (200 Hz if the firmware ignores the setting, as 35.1.1.8 did), against about 890 Hz on the L2.
 - **Points:** ring (`user_data`) is always 1. The extra bytes hold the distance, the azimuth/elevation and the packet's frame/udp counters.
 - **Default filter:** 0.1 m to 100 m, no intensity floor (`livox::kDefaultFilter`); tune it at bring-up.
-- **Recording length:** no limit; a recording ends on a stop (the push button, once `push-button-recording` is done), a failure or low disk space. Finalization takes about 0.32× the recording length (measured below).
+- **Recording length:** no limit; a recording ends on a stop (from the phone or a signal), a failure or low disk space. Finalization takes about 0.32× the recording length (measured below).
 - **Load:** the temp file grows by about 9.6 MB/s, about 3× the L2.
 
 ## Build

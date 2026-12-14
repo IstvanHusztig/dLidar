@@ -24,7 +24,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 **Response:** exactly one per request, with the same `id`. `ok:true` always has a `result` object (possibly empty).
 
 ```
-← {"id":7,"ok":true,"result":{"state":"idle","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/","free_bytes":61203456000,"warnings":[],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; no fault codes","cause":null}}}
+← {"id":7,"ok":true,"result":{"state":"idle","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/","free_bytes":61203456000,"warnings":[],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; no fault codes","cause":null},"system":{"cpu_temp_c":47.9,"fan_percent":29,"fan_rpm":3180}}}
 ← {"id":8,"ok":false,"error":{"code":"unknown_command","message":"unknown command \"reboot\""}}
 ```
 
@@ -48,7 +48,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 → {"v":1,"id":6,"cmd":"hello"}
 ← {"id":5,"ok":true,"result":{"version":"0e1e413","sensor":"unitree_l2","sensor_model":"unitree_l2","recording_format":4,"protocol":1}}
 ← {"id":null,"ok":false,"error":{"code":"bad_request","message":"not valid JSON"}}
-← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary","sensor"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":6,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary","sensor","system"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ## Events and gaps
@@ -90,7 +90,7 @@ Optional; a client is never required to send it first. Lists the server's comman
 
 ```
 → {"v":1,"id":1,"cmd":"hello"}
-← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary","sensor"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
+← {"id":1,"ok":true,"result":{"protocol":1,"server":"dLidar","commands":["hello","status.get","info.get","recording.start","recording.stop","system.shutdown","wifi.connect","wifi.status","log.get","scans.list","scans.rename","scans.delete","scans.summary"],"events":["state","warning","progress","summary","sensor","system"],"limits":{"max_request_bytes":4096,"max_message_bytes":16384}}}
 ```
 
 ### `status.get`
@@ -108,12 +108,13 @@ Optional; a client is never required to send it first. Lists the server's comman
 | `blind_passage` | the open blind passage of the current recording: the `passage` object of its `blind_passage` warning (see "Blind passages"), or `null` |
 | `blind_passage_monitor` | `true` while the scanner can report blind passages (the detector is on with its thresholds set, and has not failed during the current recording), otherwise `false`. A scanner without the field (before recording format 5) cannot report them. |
 | `sensor` | the sensor's latest status, as in the `sensor` event, or `null` before the first one (and from a scanner without the field). |
+| `system` | the scanner computer's latest temperature and fan, as in the `system` event, or `null` before the first reading (and from a scanner without the field). |
 
 The state is never older than a `state` event the client already received.
 
 ```
 → {"v":1,"id":2,"cmd":"status.get"}
-← {"id":2,"ok":true,"result":{"state":"error","chunks":0,"points":0,"last_ok":false,"location":"/home/pi/PointCloudDump/","free_bytes":null,"warnings":[{"kind":"sensor_failed","text":"The sensor did not start."}],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"cause":"this computer has no address 192.168.1.50 on the sensor's network: is the sensor's Ethernet cable plugged in?"}}}
+← {"id":2,"ok":true,"result":{"state":"error","chunks":0,"points":0,"last_ok":false,"location":"/home/pi/PointCloudDump/","free_bytes":null,"warnings":[{"kind":"sensor_failed","text":"The sensor did not start."}],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"cause":"this computer has no address 192.168.1.50 on the sensor's network: is the sensor's Ethernet cable plugged in?"},"system":{"cpu_temp_c":52.4,"fan_percent":49,"fan_rpm":5520}}}
 ```
 
 ### `info.get`
@@ -353,6 +354,7 @@ Levels: `error` for `storage_failed`, `sensor_failed`, `sensor_silent`, `recordi
 | `warning` | `kind` and `text`: show the text as it is, it is complete and readable; `blind_passage` and `blind_passage_end` also carry `passage` |
 | `progress` | `chunks`, `points` and `rec_t` (as in `status.get`), at most once per second |
 | `sensor` | the sensor's status changed (see below): `connected`, `state`, `fault`, `warning`, `text`, `cause` |
+| `system` | the scanner computer's temperature or fan changed (see below): `cpu_temp_c`, `fan_percent`, `fan_rpm` |
 | `summary` | at the end of a recording: `imu_mode` (`sensor` = IMU times from the sensor's clock, the normal case; `host_aligned` = rebuilt from arrival times, a fallback; `auto` = too short to decide), `decision` (a readable reason, show as it is), `imu_in`, `imu_out`, `lost_samples` |
 
 Warning kinds: `lens_dirty`, `storage_failed`, `storage_slow`, `storage_low_space`, `sensor_failed`, `sensor_silent`, `recording_failed`, `blind_passage`, `blind_passage_end`, `sensor_fault`, `sensor_warning`. Warnings report events, not conditions: there is no "cleared" event, except that `blind_passage_end` ends what `blind_passage` started (see "Blind passages"). A client must accept kinds it does not know (new ones may be added within protocol 1).
@@ -381,6 +383,21 @@ A Mid-360S found sampling while no recording runs (a stop whose idle command was
 ```
 ← {"event":"sensor","seq":9,"data":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"cause":"the sensor sends no status: check its power and its Ethernet cable."}}
 ← {"event":"sensor","seq":10,"data":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; warning 0x0401 communication link was down, now recovered: check the communication link","cause":null}}
+```
+
+### System health
+
+The `system` event (openspec `system-health`) gives the scanner computer's own temperature and cooling fan (Raspberry Pi 5), read every 5 s whether or not a recording runs. It is sent on the first reading after the start and then whenever the temperature has moved by 1 °C or more from the value last sent, the fan's duty changes, or a value appears or goes; the rpm alone never sends it. The latest is also `status.get`'s `system`; a client that fell behind gets the latest when it reads again. It is no warning: how to show it, and what to make of a high temperature, is the app's.
+
+| Field | Meaning |
+|---|---|
+| `cpu_temp_c` | the CPU temperature in °C, 0.1 °C steps, or `null` if the computer does not offer it. The Pi 5 slows itself down from about 80 °C and harder at 85 °C. |
+| `fan_percent` | the fan's drive, 0 to 100 % (the Pi 5 sets it in steps from the temperature: 0, 29, 49, 69, 98 % with the Active Cooler), or `null` without a fan. |
+| `fan_rpm` | the fan's measured speed in revolutions per minute, or `null` without a tachometer. 0 with `fan_percent` above 0 means the fan is stuck or unplugged. |
+
+```
+← {"event":"system","seq":11,"data":{"cpu_temp_c":47.9,"fan_percent":29,"fan_rpm":3180}}
+← {"event":"system","seq":12,"data":{"cpu_temp_c":61.2,"fan_percent":49,"fan_rpm":5520}}
 ```
 
 ### Blind passages

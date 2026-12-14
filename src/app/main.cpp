@@ -1,18 +1,18 @@
 // bin/dLidar: the composition root of the scanning device. Reads the device
-// settings, builds the adapters (the chosen sensor, recording files, push
-// button, status LED, console) and wires them to the core (ScannerController).
+// settings, builds the adapters (the chosen sensor, recording files, the
+// pairing button, the phone link, console) and wires them to the core
+// (ScannerController).
 //
-// Service mode (the default, started by systemd): waits for the push button;
-// a short press starts a recording, the next one saves it, a long press saves
-// and powers down. A signal saves a running recording and exits. --once: one
-// recording at once, ended by a signal (tests over SSH). --finalize: only
-// finish a leftover recording.
+// Service mode (the default, started by systemd): waits for the phone's
+// commands (recording.start / recording.stop / system.shutdown); the only
+// button opens the Bluetooth pairing window. A signal saves a running
+// recording and exits. --once: one recording at once, ended by a signal
+// (tests over SSH). --finalize: only finish a leftover recording.
 //
 //   dLidar [--config PATH] [--once | --finalize] [--imu-time=auto|sensor|host]
 #include "adapters/console/console_events.h"
 #include "adapters/gpio/button_input.h"
 #include "adapters/gpio/gpio_line.h"
-#include "adapters/gpio/status_led.h"
 #include "adapters/journal/journal_reader.h"
 #include "adapters/networkmanager/command_runner.h"
 #include "adapters/networkmanager/nmcli_wifi.h"
@@ -20,8 +20,9 @@
 #include "adapters/phone/socket_transport.h"
 #include "adapters/storage/file_recording_storage.h"
 #include "adapters/storage/file_scan_store.h"
-#include "app/button_commands.h"
+#include "adapters/system/sysfs_system_sensors.h"
 #include "app/deferred_sensor.h"
+#include "app/instance_lock.h"
 #include "app/pairing_button_commands.h"
 #include "app/power.h"
 #include "app/power_down.h"
@@ -30,6 +31,7 @@
 #include "app/signals.h"
 #include "application/device/event_hub.h"
 #include "application/device/scanner_controller.h"
+#include "application/device/system_monitor.h"
 #include "application/remote/device_api.h"
 #include "application/remote/scans.h"
 #include "application/remote/wifi_setup.h"
@@ -116,6 +118,18 @@ int main(int argc, char *argv[])
 	}
 	std::cerr << "settings: " << settings.source << " (sensor " << SensorKindName(settings.sensor) << ")" << std::endl;
 
+	// One dLidar at a time, in every mode: a second one stops here, before it
+	// touches a leftover recording or the sensor.
+	InstanceLock instance(OutputDirectory());
+	if (instance.Get() == InstanceLock::Result::Busy)
+	{
+		std::cerr << "Another dLidar is running (it holds " << OutputDirectory() << ".dlidar.lock). "
+				  << "Is it the service? Stop it first: sudo systemctl stop dlidar" << std::endl;
+		return 2;
+	}
+	if (instance.Get() == InstanceLock::Result::Unavailable)
+		std::cerr << "WARNING: cannot check for another dLidar (" << instance.Error() << ")" << std::endl;
+
 	// Each recording goes into its own folder <station>-scan-<nr> in
 	// OutputDirectory(), named after the scanner ([phone] name, the name it
 	// advertises over Bluetooth), described by the chosen sensor's profile
@@ -143,39 +157,21 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 
-	// The push button (service mode): a problem with it stops here, before
-	// the sensor is touched.
-	std::unique_ptr<dlidar::gpio::GpioLine> button_line;
-	if (!once)
-	{
-		button_line = dlidar::gpio::GpioLine::OpenButton(settings.gpio.button_gpio, error);
-		if (!button_line)
-		{
-			std::cerr << "Cannot use the push button on GPIO " << settings.gpio.button_gpio << " ([button] gpio): " << error
-					  << std::endl;
-			if (error.find("busy") != std::string::npos)
-				std::cerr << "Is dLidar already running as the service? Stop it first: sudo systemctl stop dlidar"
-						  << std::endl;
-			return 2;
-		}
-	}
-	// The pairing button is optional too (service mode): without it the
-	// pairing window still opens with tools/pair.sh.
+	// The pairing button, the device's only button (service mode), is
+	// optional: without it the pairing window still opens with tools/pair.sh.
 	std::unique_ptr<dlidar::gpio::GpioLine> pairing_line;
 	if (!once)
 	{
 		pairing_line = dlidar::gpio::GpioLine::OpenButton(settings.gpio.pairing_button_gpio, error);
 		if (!pairing_line)
+		{
 			std::cerr << "WARNING: no pairing button on GPIO " << settings.gpio.pairing_button_gpio
 					  << " ([pairing_button] gpio): " << error << "; tools/pair.sh still opens the pairing window"
 					  << std::endl;
+		}
 	}
-	// The status LED is optional: without it the recordings still work.
-	std::unique_ptr<dlidar::gpio::GpioLine> led_line = dlidar::gpio::GpioLine::OpenLed(settings.gpio.led_gpio, error);
-	if (!led_line)
-		std::cerr << "WARNING: no status LED on GPIO " << settings.gpio.led_gpio << " ([led] gpio): " << error << std::endl;
 
-	// The phone link and buttons must work even with the sensor unplugged.
+	// The phone link and the pairing button must work even with the sensor unplugged.
 	// Open the SDK on each recording's Prepare, where a failure becomes an
 	// Error state and the next start retries with the current network. Between
 	// recordings the sensor is watched: its state reaches the phone, and a
@@ -184,17 +180,11 @@ int main(int argc, char *argv[])
 	                                               true // watch the sensor between recordings
 	);
 
-	// Output channels: the console, the status LED (own thread, never delays
-	// a recording), and below the phone link (hub.AddAsync).
+	// Output channels: the console, and below the phone link (hub.AddAsync:
+	// own thread, never delays a recording).
 	dlidar::ConsoleEvents console(SensorShortName(settings));
 	dlidar::EventHub hub;
 	hub.AddSync(console);
-	std::shared_ptr<dlidar::gpio::StatusLed> led;
-	if (led_line)
-	{
-		led = std::make_shared<dlidar::gpio::StatusLed>(std::move(led_line));
-		hub.AddAsync(led);
-	}
 
 	// A stop during recovery or the sensor set-up: no recording (it would
 	// leave an empty file pair that dMapper reads).
@@ -206,11 +196,11 @@ int main(int argc, char *argv[])
 
 	{
 		// Input channels: SIGINT/SIGTERM/SIGHUP (the stop flag, which also
-		// ends a running recording), the push button, and the phone link's
-		// recording.start / recording.stop / system.shutdown (through DeviceApi).
+		// ends a running recording) and the phone link's recording.start /
+		// recording.stop / system.shutdown (through DeviceApi).
 		dlidar::ScannerController controller(*sensor, storage, hub, config, &StopRequested());
 		// The phone's system.shutdown: save any recording, then power down,
-		// like the button's long press, in the background.
+		// in the background.
 		PowerDown power_down(controller, PowerOff);
 
 		// The phone link: its own thread, the local socket and Bluetooth LE
@@ -246,8 +236,6 @@ int main(int argc, char *argv[])
 		dlidar::phone::BleOptions ble;
 		ble.enabled = settings.phone.ble;
 		ble.name = settings.phone.name;
-		if (led) // the LED flashes twice a second while the pairing window is open
-			ble.on_pairing = [led](bool open) { led->SetPairing(open); };
 		std::string why;
 		std::unique_ptr<dlidar::phone::PhoneLink> phone =
 			dlidar::phone::PhoneLink::Start(api, dlidar::phone::SocketDirectory(), ble, why, &wifi_setup, &log_reader,
@@ -256,6 +244,12 @@ int main(int argc, char *argv[])
 			std::cerr << "WARNING: no phone socket (" << why << ")" << std::endl;
 		if (phone)
 			hub.AddAsync(phone->Events());
+		// The computer's temperature and fan (openspec system-health): read
+		// every 5 s on its own thread, each change the user would see goes to
+		// the hub (the phone's system event). Stopped before the phone link.
+		dlidar::sysfs::SysfsSystemSensors system_sensors;
+		dlidar::SystemMonitor system_monitor(system_sensors, hub);
+		system_monitor.Start();
 		// SIGUSR1 (tools/pair.sh): the pairing window; SIGUSR2 (tools/pair.sh
 		// --forget): forget every phone, then the window. While dLidar waits.
 		auto pairing = [&] {
@@ -281,9 +275,6 @@ int main(int argc, char *argv[])
 		}
 		else
 		{
-			ButtonCommands commands(controller, PowerOff);
-			dlidar::gpio::ButtonInput button(
-				std::move(button_line), [&] { commands.OnShort(); }, [&] { commands.OnLong(); });
 			// The pairing button: short = the pairing window, 5 s = forget every
 			// phone first (PhoneLink::OpenPairingWindow).
 			PairingButtonCommands pairing_commands(
@@ -293,8 +284,7 @@ int main(int argc, char *argv[])
 				pairing_button = std::make_unique<dlidar::gpio::ButtonInput>(
 					std::move(pairing_line), [&] { pairing_commands.OnShort(); },
 					[&] { pairing_commands.OnLong(); });
-			std::cout << "Ready: press the button (GPIO " << settings.gpio.button_gpio
-					  << ") to start a recording, again to save it; hold it 5 s to power down." << std::endl;
+			std::cout << "Ready: start and stop recordings from the phone." << std::endl;
 			if (pairing_button)
 				std::cout << "The pairing button (GPIO " << settings.gpio.pairing_button_gpio
 						  << ") opens the Bluetooth pairing window; hold it 5 s to forget every phone first." << std::endl;
@@ -310,6 +300,7 @@ int main(int argc, char *argv[])
 		// final state reaches the clients (up to 200 ms), then the socket
 		// goes; before the controller the API points to.
 		wifi.Stop();
+		system_monitor.Stop();
 		if (phone)
 			phone->Shutdown();
 	}

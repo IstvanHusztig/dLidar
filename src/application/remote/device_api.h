@@ -60,10 +60,10 @@ namespace dlidar
 
         const DeviceInfo &Info() const { return info_; }
 
-        // Starts a recording as a short press of the button does in Idle or
-        // Error. Busy while the last recording is being saved; nothing to do
-        // while one is preparing or running. The state is checked and the
-        // start made in one call, so it never races the button.
+        // Starts a recording in Idle or Error. Busy while the last recording
+        // is being saved; nothing to do while one is preparing or running.
+        // The state is checked and the start made in one call, so it never
+        // races another input channel.
         CommandResult Start() const
         {
             CommandResult r;

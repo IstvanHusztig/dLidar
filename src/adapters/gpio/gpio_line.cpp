@@ -109,25 +109,10 @@ namespace dlidar::gpio
                           50000, error);
         if (fd < 0)
             return nullptr;
-        return std::unique_ptr<GpioLine>(new GpioLine(fd, true));
+        return std::unique_ptr<GpioLine>(new GpioLine(fd));
     }
 
-    std::unique_ptr<GpioLine> GpioLine::OpenLed(int line, std::string &error)
-    {
-        int fd = OpenLine(line, GPIO_V2_LINE_FLAG_OUTPUT, 0, error);
-        if (fd < 0)
-            return nullptr;
-        std::unique_ptr<GpioLine> led(new GpioLine(fd, false));
-        led->Set(false);
-        return led;
-    }
-
-    GpioLine::~GpioLine()
-    {
-        if (!active_low_)
-            Set(false); // the LED is off when dLidar is not running
-        close(fd_);
-    }
+    GpioLine::~GpioLine() { close(fd_); }
 
     bool GpioLine::Wait(int timeout_ms, std::vector<ButtonChange> &out)
     {
@@ -144,16 +129,8 @@ namespace dlidar::gpio
         for (ssize_t i = 0; i < n / (ssize_t)sizeof events[0]; i++)
         {
             bool high = events[i].id == GPIO_V2_LINE_EVENT_RISING_EDGE;
-            out.push_back({(int64_t)events[i].timestamp_ns, active_low_ ? !high : high}); // CLOCK_MONOTONIC
+            out.push_back({(int64_t)events[i].timestamp_ns, !high}); // CLOCK_MONOTONIC; low = pressed
         }
         return true;
-    }
-
-    bool GpioLine::Set(bool on)
-    {
-        gpio_v2_line_values v{};
-        v.mask = 1;
-        v.bits = (active_low_ ? !on : on) ? 1 : 0;
-        return ioctl(fd_, GPIO_V2_LINE_SET_VALUES_IOCTL, &v) == 0;
     }
 }

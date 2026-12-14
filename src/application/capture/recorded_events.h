@@ -51,6 +51,7 @@ namespace dlidar
         void OnProgress(const DeviceStatus &status) override { out_.OnProgress(status); }
         void OnSummary(const RecordingSummary &summary) override { out_.OnSummary(summary); }
         void OnSensor(const SensorStatus &status) override { out_.OnSensor(status); }
+        void OnSystem(const SystemHealth &health) override { out_.OnSystem(health); }
 
     private:
         DeviceEvents &out_;

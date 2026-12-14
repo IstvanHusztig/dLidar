@@ -168,26 +168,6 @@ const std::vector<Key> &Schema()
 				 return "\"" + v.text + "\" is not supported; use \"unitree_l2\" or \"livox_mid360s\"";
 			 return std::string();
 		 }},
-		{"button", "gpio",
-		 [](const Value &v, S &s) {
-			 std::string e = Expect(v, Value::Integer);
-			 if (!e.empty())
-				 return e;
-			 if (v.integer < 0 || v.integer > 27)
-				 return std::string("must be a GPIO of the 40-pin header, 0 to 27");
-			 s.gpio.button_gpio = (int)v.integer;
-			 return std::string();
-		 }},
-		{"led", "gpio",
-		 [](const Value &v, S &s) {
-			 std::string e = Expect(v, Value::Integer);
-			 if (!e.empty())
-				 return e;
-			 if (v.integer < 0 || v.integer > 27)
-				 return std::string("must be a GPIO of the 40-pin header, 0 to 27");
-			 s.gpio.led_gpio = (int)v.integer;
-			 return std::string();
-		 }},
 		{"pairing_button", "gpio",
 		 [](const Value &v, S &s) {
 			 std::string e = Expect(v, Value::Integer);
@@ -201,8 +181,8 @@ const std::vector<Key> &Schema()
 		// Removed: recordings have no length limit any more.
 		{"device", "target_chunks",
 		 [](const Value &, S &) {
-			 return std::string("is no longer supported: recordings are started and stopped with the button "
-								"([button]); remove target_chunks");
+			 return std::string("is no longer supported: recordings are started and stopped from the phone; "
+								"remove target_chunks");
 		 }},
 		{"device", "imu_time",
 		 [](const Value &v, S &s) {
@@ -469,8 +449,6 @@ DeviceSettings DefaultSettings()
 	s.livox_mid360s.imu_data_port = kLivoxHostImuPort;
 	s.livox_mid360s.log_data_port = kLivoxHostLogPort;
 	s.livox_mid360s.mount = kLivoxMount;
-	s.gpio.button_gpio = kButtonGpio;
-	s.gpio.led_gpio = kLedGpio;
 	s.gpio.pairing_button_gpio = kPairingButtonGpio;
 	s.phone.ble = kBleEnabled;
 	s.phone.name = kBleName;
@@ -503,7 +481,6 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 	std::string line, section;
 	std::vector<std::string> seen_sections, seen_keys;
 	int number = 0;
-	std::map<std::string, int> gpio_lines; // section -> the line of its gpio key
 	std::map<std::string, int> passage_lines; // [blind_passage] key -> its line
 	auto fail = [&](const std::string &problem) {
 		error = name + ":" + std::to_string(number) + ": " + problem;
@@ -523,11 +500,16 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			if (close == std::string::npos || !RestIsComment(t.substr(close + 1)))
 				return fail("expected [section]");
 			std::string sec = Trim(t.substr(1, close - 1));
+			// Removed (openspec single-pairing-button): the record button and the LED.
+			if (sec == "button" || sec == "led")
+				return fail("section [" + sec + "] is no longer supported: dLidar has no " +
+							(sec == "button" ? "record button" : "status LED") +
+							" any more, only the pairing button ([pairing_button] gpio, default 17); remove [" + sec + "]");
 			bool known = false;
 			for (const Key &k : Schema())
 				known = known || sec == k.section;
 			if (!known)
-				return fail("unknown section [" + sec + "]; known: [device], [unitree_l2], [livox_mid360s], [button], [led], [pairing_button], [phone], [blind_passage]");
+				return fail("unknown section [" + sec + "]; known: [device], [unitree_l2], [livox_mid360s], [pairing_button], [phone], [blind_passage]");
 			for (const std::string &done : seen_sections)
 				if (done == sec)
 					return fail("section [" + sec + "] appears twice");
@@ -545,7 +527,7 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			if (!IsBareKeyChar(c))
 				return fail(c == '.' ? "dotted keys are not supported" : "\"" + key + "\" is not a plain key");
 		if (section.empty())
-			return fail("key \"" + key + "\" is outside a section; put it under [device], [unitree_l2], [livox_mid360s], [button], [led], [pairing_button], [phone] or [blind_passage]");
+			return fail("key \"" + key + "\" is outside a section; put it under [device], [unitree_l2], [livox_mid360s], [pairing_button], [phone] or [blind_passage]");
 		const Key *known = nullptr;
 		for (const Key &k : Schema())
 			if (section == k.section && key == k.name)
@@ -563,8 +545,6 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			problem = known->set(v, s);
 		if (!problem.empty())
 			return fail(key + ": " + problem);
-		if (key == "gpio")
-			gpio_lines[section] = number;
 		if (section == "blind_passage")
 			passage_lines[key] = number;
 	}
@@ -591,26 +571,6 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			return fail("[blind_passage] min_range must be below max_range");
 		}
 	}
-	// Each line once; the error names the later of the two keys.
-	struct Gpio
-	{
-		const char *section;
-		int line;
-	};
-	const Gpio gpios[] = {{"button", s.gpio.button_gpio},
-						  {"led", s.gpio.led_gpio},
-						  {"pairing_button", s.gpio.pairing_button_gpio}};
-	static const char *const kWhy[3][3] = {{nullptr, "the LED and the button", "the two buttons"},
-										   {nullptr, nullptr, "the LED and the pairing button"}};
-	for (int i = 0; i < 3; i++)
-		for (int j = i + 1; j < 3; j++)
-			if (gpios[i].line == gpios[j].line)
-			{
-				number = std::max(gpio_lines[gpios[i].section], gpio_lines[gpios[j].section]);
-				return fail(std::string("[") + gpios[i].section + "] gpio and [" + gpios[j].section +
-							"] gpio are both " + std::to_string(gpios[j].line) + "; " + kWhy[i][j] +
-							" need different lines");
-			}
 	s.source = name;
 	settings = s;
 	return true;

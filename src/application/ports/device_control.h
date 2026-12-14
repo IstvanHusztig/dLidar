@@ -4,8 +4,7 @@
 
 namespace dlidar
 {
-    // The commands an input channel gives the device (the button, signals,
-    // the phone): ScannerController implements it. Thread-safe.
+    // The commands an input channel gives the device (signals, the phone): ScannerController implements it. Thread-safe.
     class DeviceControl
     {
     public:

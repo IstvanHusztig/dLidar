@@ -95,6 +95,17 @@ namespace dlidar::phone
             return j;
         }
 
+        // {"cpu_temp_c", "fan_percent", "fan_rpm"}: null where the computer
+        // does not offer the value.
+        Json SystemFields(const SystemHealth &h)
+        {
+            Json j;
+            j["cpu_temp_c"] = h.cpu_temp_c ? Json(*h.cpu_temp_c) : Json(nullptr);
+            j["fan_percent"] = h.fan_percent ? Json(*h.fan_percent) : Json(nullptr);
+            j["fan_rpm"] = h.fan_rpm ? Json(*h.fan_rpm) : Json(nullptr);
+            return j;
+        }
+
         Json SummaryFields(const RecordingSummary &r)
         {
             Json j;
@@ -231,7 +242,8 @@ namespace dlidar::phone
     }
 
     std::string EncodeStatus(int64_t id, const StatusView &status, const std::vector<DeviceWarning> &warnings,
-                             const std::optional<RecordingSummary> &summary, const std::optional<SensorStatus> &sensor)
+                             const std::optional<RecordingSummary> &summary, const std::optional<SensorStatus> &sensor,
+                             const std::optional<SystemHealth> &system)
     {
         Json r = StatusFields(status.status);
         r["free_bytes"] = status.free_bytes ? Json(*status.free_bytes) : Json(nullptr);
@@ -243,6 +255,7 @@ namespace dlidar::phone
         r["blind_passage"] = status.blind_passage ? PassageFields(*status.blind_passage) : Json(nullptr);
         r["blind_passage_monitor"] = status.status.passage_monitor;
         r["sensor"] = sensor ? SensorFields(*sensor) : Json(nullptr);
+        r["system"] = system ? SystemFields(*system) : Json(nullptr);
         return Line(Response(id, std::move(r)));
     }
 
@@ -308,6 +321,13 @@ namespace dlidar::phone
     {
         Json j = Event("sensor", seq, dropped);
         j["data"] = SensorFields(sensor);
+        return Line(j);
+    }
+
+    std::string EncodeSystemEvent(uint64_t seq, uint64_t dropped, const SystemHealth &system)
+    {
+        Json j = Event("system", seq, dropped);
+        j["data"] = SystemFields(system);
         return Line(j);
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application/ports/lidar_sensor.h"
+#include "application/ports/system_sensors.h"
 #include "domain/passage/passage_tracker.h"
 #include "domain/timing/time_alignment.h"
 
@@ -154,10 +155,10 @@ namespace dlidar
         std::optional<SensorHealth> health; // connected: its report
     };
 
-    // Output channel of the device (console, later LEDs, a phone over
-    // Bluetooth). Called from the recording's threads (capture and writer)
-    // and, for OnSensor, from the controller's worker between recordings;
-    // see EventHub for isolation.
+    // Output channel of the device (console, a phone over Bluetooth). Called
+    // from the recording's threads (capture and writer), for OnSensor also
+    // from the controller's worker between recordings, and for OnSystem from
+    // SystemMonitor's thread; see EventHub for isolation.
     class DeviceEvents
     {
     public:
@@ -167,5 +168,6 @@ namespace dlidar
         virtual void OnProgress(const DeviceStatus &) {} // once per written chunk
         virtual void OnSummary(const RecordingSummary &) {}
         virtual void OnSensor(const SensorStatus &) {}   // each change of the sensor's state
+        virtual void OnSystem(const SystemHealth &) {}   // each change of the computer's temperature or fan
     };
 }

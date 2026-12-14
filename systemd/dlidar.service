@@ -1,16 +1,16 @@
-# dLidar as the scanner's service: waits for the push button (docs/manual.html,
+# dLidar as the scanner's service: waits for the phone (docs/manual.html,
 # "Running as a service"). Install: replace USER and REPO below, then
 #   sudo cp systemd/dlidar.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now dlidar
 [Unit]
-Description=dLidar LiDAR scanner (push button recording, phone link)
+Description=dLidar LiDAR scanner (phone link, pairing button)
 Wants=network-online.target bluetooth.service
 After=network-online.target bluetooth.service
 
 [Service]
 Type=simple
 User=USER
-# The button and LED lines (/dev/gpiochip*, group gpio); BlueZ over D-Bus for
+# The pairing button's line (/dev/gpiochip*, group gpio); BlueZ over D-Bus for
 # the phone link (upstream BlueZ allows only root and group bluetooth);
 # systemd's own lines about this service (start, exit, crash, restart) for the
 # phone's log.get, group systemd-journal. The group may read the whole system

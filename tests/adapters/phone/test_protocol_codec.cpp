@@ -142,6 +142,15 @@ void TestResponses()
     CHECK(r["free_bytes"].is_null() && r["warnings"] == Json::array() && r["summary"].is_null(), "unknown free, none");
     CHECK(r["rec_t"].is_null() && r["blind_passage"].is_null() && r["blind_passage_monitor"] == false,
           "no recording time, no blind passage, not monitoring");
+    CHECK(r.contains("sensor") && r["sensor"].is_null() && r.contains("system") && r["system"].is_null(),
+          "no sensor status, no system health yet");
+    {
+        SystemHealth h;
+        h.cpu_temp_c = 52.5;
+        Json k = Check(EncodeStatus(2, v, {}, std::nullopt, std::nullopt, h), "status with system");
+        CHECK(k["result"]["system"]["cpu_temp_c"] == 52.5 && k["result"]["system"]["fan_percent"].is_null(),
+              "status.get system: %s", k["result"]["system"].dump().c_str());
+    }
     v.status.rec_t = 12.25;
     v.status.passage_monitor = true;
     v.blind_passage = PassageEvent{};
@@ -258,6 +267,19 @@ void TestEvents()
     CHECK(j["data"]["connected"] == false && j["data"]["state"].is_null() && j["data"]["text"].is_null() &&
               j["data"]["fault"] == false && j["data"]["cause"] == "the sensor sends no status.",
           "sensor gone: %s", j.dump().c_str());
+
+    SystemHealth system;
+    system.cpu_temp_c = 47.9;
+    system.fan_percent = 29;
+    system.fan_rpm = 3180;
+    j = Check(EncodeSystemEvent(11, 0, system), "system");
+    CHECK(j["event"] == "system" && j["seq"] == 11 && j["data"]["cpu_temp_c"] == 47.9 && j["data"]["fan_percent"] == 29 &&
+              j["data"]["fan_rpm"] == 3180 && j["data"].size() == 3,
+          "system: %s", j.dump().c_str());
+    j = Check(EncodeSystemEvent(12, 2, SystemHealth()), "system empty");
+    CHECK(j["data"]["cpu_temp_c"].is_null() && j["data"]["fan_percent"].is_null() && j["data"]["fan_rpm"].is_null() &&
+              j["dropped"] == 2,
+          "system empty: %s", j.dump().c_str());
 
     j = Check(EncodeResultEvent(5, 0, 12, R"({"connected":true})"), "result ok");
     CHECK(j["event"] == "result" && j["op"] == 12 && j["ok"] == true && j["result"]["connected"] == true, "result ok");
@@ -456,7 +478,7 @@ void TestDocumentExamples()
                                     {"hello", "status.get", "info.get", "recording.start", "recording.stop",
                                      "system.shutdown", "wifi.connect", "wifi.status", "log.get", "scans.list",
                                      "scans.rename", "scans.delete", "scans.summary"},
-                                    {"state", "warning", "progress", "summary", "sensor"})),
+                                    {"state", "warning", "progress", "summary", "sensor", "system"})),
           "hello example");
     CHECK(replies.count(EncodeCommandResult(5, true, DeviceState::Idle)), "recording.start example");
     CHECK(replies.count(EncodeShutdownResult(9, true)), "system.shutdown example");

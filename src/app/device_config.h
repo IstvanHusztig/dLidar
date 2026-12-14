@@ -22,13 +22,10 @@ const unsigned short kLocalPort = 6201;
 // Sent with setLidarWorkMode at start-up; recorded in timingNNNN.json.
 const uint32_t kLidarWorkMode = 0;
 
-// The push button (GPIO 17, header pin 11, to GND) and the status LED (GPIO
-// 27, header pin 13, through 330 ohm to GND); docs/manual.html, "Wiring and pinout".
-const int kButtonGpio = 17;
-const int kLedGpio = 27;
-// The pairing button (GPIO 22, header pin 15, to GND on pin 20): opens the
-// Bluetooth pairing window, a 5 s hold forgets every phone first.
-const int kPairingButtonGpio = 22;
+// The pairing button, the device's only button (GPIO 17, header pin 11, to
+// GND on pin 9; docs/manual.html, "Wiring and pinout"): opens the Bluetooth
+// pairing window, a 5 s hold forgets every phone first.
+const int kPairingButtonGpio = 17;
 
 // [phone] ble, name: the phone link over Bluetooth LE, advertised as this name.
 const bool kBleEnabled = true;

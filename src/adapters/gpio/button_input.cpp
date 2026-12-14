@@ -36,7 +36,7 @@ namespace dlidar::gpio
             changes.clear();
             if (!line_->Wait(100, changes))
             {
-                std::cerr << "WARNING: reading the button failed; the button no longer works until dLidar restarts."
+                std::cerr << "WARNING: reading the pairing button failed; it no longer works until dLidar restarts."
                           << std::endl;
                 running_ = false;
                 return;

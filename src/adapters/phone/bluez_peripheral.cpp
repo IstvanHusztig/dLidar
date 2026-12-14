@@ -114,7 +114,6 @@ namespace dlidar::phone
         // The pairing window.
         std::chrono::steady_clock::time_point window_until{};
         bool window_wanted = false, window_open = false, agent_registered = false;
-        bool pairing_shown = false; // the last on_pairing value
         bool forgetting = false;    // ForgetPhones' RemoveDevice calls are pending
         GSource *window_timer = nullptr;
 
@@ -290,7 +289,6 @@ namespace dlidar::phone
             adv_registered = adv_pending = false;
             agent_registered = false;
             window_open = false; // reopened for the remaining time when BlueZ is back
-            ShowPairing(false);
             if (Link())
                 Link()->BluezDown();
         }
@@ -456,7 +454,6 @@ namespace dlidar::phone
                 {
                     std::cout << "Bluetooth pairing started: a phone can pair for the next " << left.count()
                               << " s (Just Works, no PIN)" << std::endl;
-                    ShowPairing(true);
                     return;
                 }
                 bool busy = g_dbus_error_is_remote_error(e) &&
@@ -516,16 +513,6 @@ namespace dlidar::phone
                 pairable_off(nullptr, nullptr);
             if (was_open)
                 std::cout << "Bluetooth pairing ended: no new phones can pair" << std::endl;
-            ShowPairing(false);
-        }
-
-        void ShowPairing(bool open)
-        {
-            if (open == pairing_shown)
-                return;
-            pairing_shown = open;
-            if (options.on_pairing)
-                options.on_pairing(open);
         }
 
         // Every bonded device of the adapter, removed one RemoveDevice call
@@ -940,7 +927,6 @@ namespace dlidar::phone
                           g_variant_new("(ssv)", "org.bluez.Adapter1", "Pairable", g_variant_new_boolean(FALSE)));
         d.adv_registered = d.app_registered = d.agent_registered = false;
         d.window_open = d.window_wanted = false;
-        d.ShowPairing(false);
     }
 
     bool BluezPeripheral::StopDone() const { return *impl_->stop_pending == 0; }

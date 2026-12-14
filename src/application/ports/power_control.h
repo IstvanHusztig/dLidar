@@ -2,9 +2,8 @@
 
 namespace dlidar
 {
-    // Powers the device off for a remote client (openspec phone-shutdown),
-    // the way the button's long press does: any recording is stopped and
-    // saved first. Thread-safe; never blocks the caller.
+    // Powers the device off for a remote client (openspec phone-shutdown):
+    // any recording is stopped and saved first. Thread-safe; never blocks the caller.
     class PowerControl
     {
     public:

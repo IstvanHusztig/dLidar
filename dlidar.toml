@@ -40,19 +40,12 @@ imu_accel_range_g = 8
 # 2000, 1000, 500, 250, 125, 62.5, 31.25 or 15.625 deg/s.
 imu_gyro_range_dps = 2000
 
-[button]
-# The push button, to GND (header pin 11).
-gpio = 17
-
-[led]
-# The status LED, through 330 ohm to GND (header pin 13).
-gpio = 27
-
 [pairing_button]
-# The pairing button, to GND (header pin 15, GND on pin 20): a short press
-# opens the Bluetooth pairing window for 2 minutes, a 5 s hold forgets every
-# phone first. Optional: dLidar runs without it.
-gpio = 22
+# The device's only button, to GND (header pin 11, GND on pin 9): a short
+# press opens the Bluetooth pairing window for 2 minutes, a 5 s hold forgets
+# every phone first. Recordings are started and stopped from the phone.
+# Optional: dLidar runs without it.
+gpio = 17
 
 [phone]
 # The pairing window (2 minutes) also opens with tools/pair.sh.

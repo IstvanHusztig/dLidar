@@ -18,9 +18,6 @@ namespace dlidar::phone
     {
         bool enabled = false;          // [phone] ble
         std::string name = "dLidar";   // [phone] name
-        // Called on the phone loop thread: true when the pairing window is
-        // really open, false when it closes or BlueZ goes away (the LED).
-        std::function<void(bool open)> on_pairing;
     };
 
     // The phone link as the composition root sees it (design D6): the loop

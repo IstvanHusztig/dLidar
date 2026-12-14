@@ -63,10 +63,12 @@ namespace dlidar::phone
     std::string EncodeError(const DecodeError &error); // unsupported_version carries "supported":[1]
 
     std::string EncodeHello(int64_t id, const std::vector<std::string> &commands, const std::vector<std::string> &events);
-    // `sensor`: the latest sensor status, null if none came yet.
+    // `sensor`: the latest sensor status, `system` the latest system health;
+    // null if none came yet.
     std::string EncodeStatus(int64_t id, const StatusView &status, const std::vector<DeviceWarning> &warnings,
                              const std::optional<RecordingSummary> &summary,
-                             const std::optional<SensorStatus> &sensor = std::nullopt);
+                             const std::optional<SensorStatus> &sensor = std::nullopt,
+                             const std::optional<SystemHealth> &system = std::nullopt);
     std::string EncodeInfo(int64_t id, const DeviceInfo &info);
     // recording.start / recording.stop: {"accepted":…,"state":…} (busy is an
     // error, EncodeError with kBusy).
@@ -82,6 +84,8 @@ namespace dlidar::phone
     std::string EncodeSummaryEvent(uint64_t seq, uint64_t dropped, const RecordingSummary &summary);
     // The sensor's connection and own state (openspec scanner-recovery).
     std::string EncodeSensorEvent(uint64_t seq, uint64_t dropped, const SensorStatus &sensor);
+    // The computer's temperature and fan (openspec system-health).
+    std::string EncodeSystemEvent(uint64_t seq, uint64_t dropped, const SystemHealth &system);
     // The later result of request `op` (specs/phone-api "Results that come
     // later"): `result_json` is the compact result object.
     std::string EncodeResultEvent(uint64_t seq, uint64_t dropped, int64_t op, const std::string &result_json);

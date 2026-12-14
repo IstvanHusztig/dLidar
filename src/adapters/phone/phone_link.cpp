@@ -78,7 +78,6 @@ namespace dlidar::phone
             p->loop.Call([&] {
                 BluezPeripheral::Options o;
                 o.name = ble.name;
-                o.on_pairing = ble.on_pairing;
                 p->peripheral = std::make_unique<BluezPeripheral>(p->loop.Context(), o);
                 p->ble = std::make_unique<BleLink>(*p->server, *p->peripheral, p->loop);
                 p->peripheral->Attach(*p->ble);

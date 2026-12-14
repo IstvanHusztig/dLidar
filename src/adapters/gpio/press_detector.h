@@ -11,7 +11,7 @@ namespace dlidar::gpio
         Long   // held for the long-press time (reported while still held)
     };
 
-    // Turns the raw level changes of a push button into presses. A level
+    // Turns the raw level changes of the pairing button into presses. A level
     // counts only once it has held for the debounce time, so contact bounce
     // and short glitches give nothing; a press is timed from the raw change
     // that started it. Pure: fed with times, no clock or I/O.
