@@ -91,6 +91,7 @@ namespace dlidar::phone
             j["fault"] = h && h->fault;
             j["warning"] = h && h->warning;
             j["text"] = h ? Json(Clip(h->text, 1024)) : Json(nullptr);
+            j["core_temp_c"] = h && h->core_temp_c ? Json(*h->core_temp_c) : Json(nullptr);
             j["cause"] = s.connected || s.cause.empty() ? Json(nullptr) : Json(Clip(s.cause, 1024));
             return j;
         }

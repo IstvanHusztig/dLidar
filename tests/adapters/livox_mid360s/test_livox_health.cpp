@@ -195,6 +195,7 @@ void TestTracker()
     CHECK(!t.Update(s), "no line for the same state and codes");
     h = t.Health();
     CHECK(h && h->fault && h->generation == 1 && h->text.find("core 56.00 C") != std::string::npos, "same generation");
+    CHECK(h && h->core_temp_c && *h->core_temp_c == 56.0, "core temperature as a number");
 
     // A new error code appears: a new generation.
     std::string more = "        18219012,\n        34996227,\n        34996227,\n        0,\n"

@@ -65,6 +65,7 @@ namespace dlidar
         std::string state;               // the sensor's own work state ("sampling", "idle", ...); empty: unknown
         bool warning = false;            // the sensor reports a warning worth telling the user
         uint64_t warning_generation = 0; // counted up each time a new such warning appears
+        std::optional<double> core_temp_c; // the sensor's core temperature, °C; empty: not reported
     };
 
     // Optional: per-packet diagnostics written to packetstateNNNN.tsv.

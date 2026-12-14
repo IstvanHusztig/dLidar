@@ -255,8 +255,9 @@ void TestEvents()
 
     SensorStatus sensor;
     sensor.connected = true;
-    sensor.health = SensorHealth{true, "Mid-360S state error, ...", 2, "error", true, 1};
+    sensor.health = SensorHealth{true, "Mid-360S state error, ...", 2, "error", true, 1, 55.86};
     j = Check(EncodeSensorEvent(9, 0, sensor), "sensor");
+    CHECK(j["data"]["core_temp_c"] == 55.86, "core_temp_c: %s", j.dump().c_str());
     CHECK(j["event"] == "sensor" && j["data"]["connected"] == true && j["data"]["state"] == "error" &&
               j["data"]["fault"] == true && j["data"]["warning"] == true && j["data"]["text"] == "Mid-360S state error, ..." &&
               j["data"]["cause"].is_null(),
@@ -265,6 +266,7 @@ void TestEvents()
     sensor.cause = "the sensor sends no status.";
     j = Check(EncodeSensorEvent(10, 0, sensor), "sensor gone");
     CHECK(j["data"]["connected"] == false && j["data"]["state"].is_null() && j["data"]["text"].is_null() &&
+              j["data"]["core_temp_c"].is_null() &&
               j["data"]["fault"] == false && j["data"]["cause"] == "the sensor sends no status.",
           "sensor gone: %s", j.dump().c_str());
 

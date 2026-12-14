@@ -467,6 +467,8 @@ namespace dlidar::livox
         health_.fault = Fault(next);
         health_.text = DescribeStatus(next);
         health_.state = next.work_state ? WorkStateName(*next.work_state) : std::string();
+        health_.core_temp_c =
+            next.core_temp_centi ? std::optional<double>(*next.core_temp_centi / 100.0) : std::nullopt;
         if (!changed)
             return std::nullopt;
         // The prefix: error/fatal codes and the error state always; a warning

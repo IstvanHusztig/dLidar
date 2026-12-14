@@ -4,6 +4,7 @@
 #include "application/ports/lidar_sensor.h"
 
 #include <chrono>
+#include <cmath>
 #include <optional>
 #include <string>
 
@@ -33,6 +34,11 @@ namespace dlidar
         if (!a.health)
             return true;
         const SensorHealth &x = *a.health, &y = *b.health;
+        // The core temperature counts once it moved 1 °C from the one compared
+        // with (the last published one), like the system health.
+        if (x.core_temp_c.has_value() != y.core_temp_c.has_value() ||
+            (x.core_temp_c && std::fabs(*x.core_temp_c - *y.core_temp_c) >= 1.0 - 1e-9))
+            return false;
         return x.state == y.state && x.fault == y.fault && x.warning == y.warning && x.generation == y.generation &&
                x.warning_generation == y.warning_generation;
     }

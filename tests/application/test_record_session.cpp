@@ -348,11 +348,22 @@ void TestSensorStatusPublished()
     health.Check(sensor, t0 + seconds(2), events); // the temperature only
     sensor.health = SensorHealth{false, "sampling", 0, "sampling"};
     health.Check(sensor, t0 + seconds(3), events);
+    // With the core temperature as a number: a move of 1 °C from the last
+    // published one counts, a smaller one does not (openspec sensor-core-temperature).
+    sensor.health->core_temp_c = 40.00;
+    health.Check(sensor, t0 + seconds(4), events); // a value appears: counts
+    sensor.health->core_temp_c = 40.99;
+    health.Check(sensor, t0 + seconds(5), events);
+    sensor.health->core_temp_c = 39.01;
+    health.Check(sensor, t0 + seconds(6), events);
+    sensor.health->core_temp_c = 41.00;
+    health.Check(sensor, t0 + seconds(7), events); // 1 °C from the published 40.00
     sensor.health.reset();
     sensor.start_failure = "the sensor sends no status.";
-    health.Check(sensor, t0 + seconds(4), events);
+    health.Check(sensor, t0 + seconds(8), events);
     std::vector<std::string> s = events.Sensors();
-    CHECK((s == std::vector<std::string>{"idle", "sampling", "-the sensor sends no status."}), "%zu statuses: %s", s.size(),
+    CHECK((s == std::vector<std::string>{"idle", "sampling", "sampling", "sampling", "-the sensor sends no status."}),
+          "%zu statuses: %s", s.size(),
           s.empty() ? "" : s.back().c_str());
     CHECK(events.Events().empty(), "no warning");
 }

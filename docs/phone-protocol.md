@@ -24,7 +24,7 @@ In the examples, `→` is a message from the client and `←` one from dLidar.
 **Response:** exactly one per request, with the same `id`. `ok:true` always has a `result` object (possibly empty).
 
 ```
-← {"id":7,"ok":true,"result":{"state":"idle","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/","free_bytes":61203456000,"warnings":[],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; no fault codes","cause":null},"system":{"cpu_temp_c":47.9,"fan_percent":29,"fan_rpm":3180,"fan_stopped":false}}}
+← {"id":7,"ok":true,"result":{"state":"idle","chunks":0,"points":0,"last_ok":true,"location":"/home/pi/PointCloudDump/","free_bytes":61203456000,"warnings":[],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; no fault codes","core_temp_c":38.1,"cause":null},"system":{"cpu_temp_c":47.9,"fan_percent":29,"fan_rpm":3180,"fan_stopped":false}}}
 ← {"id":8,"ok":false,"error":{"code":"unknown_command","message":"unknown command \"reboot\""}}
 ```
 
@@ -114,7 +114,7 @@ The state is never older than a `state` event the client already received.
 
 ```
 → {"v":1,"id":2,"cmd":"status.get"}
-← {"id":2,"ok":true,"result":{"state":"error","chunks":0,"points":0,"last_ok":false,"location":"/home/pi/PointCloudDump/","free_bytes":null,"warnings":[{"kind":"sensor_failed","text":"The sensor did not start."}],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"cause":"this computer has no address 192.168.1.50 on the sensor's network: is the sensor's Ethernet cable plugged in?"},"system":{"cpu_temp_c":52.4,"fan_percent":49,"fan_rpm":5520,"fan_stopped":false}}}
+← {"id":2,"ok":true,"result":{"state":"error","chunks":0,"points":0,"last_ok":false,"location":"/home/pi/PointCloudDump/","free_bytes":null,"warnings":[{"kind":"sensor_failed","text":"The sensor did not start."}],"summary":null,"rec_t":null,"blind_passage":null,"blind_passage_monitor":false,"sensor":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"core_temp_c":null,"cause":"this computer has no address 192.168.1.50 on the sensor's network: is the sensor's Ethernet cable plugged in?"},"system":{"cpu_temp_c":52.4,"fan_percent":49,"fan_rpm":5520,"fan_stopped":false}}}
 ```
 
 ### `info.get`
@@ -353,7 +353,7 @@ Levels: `error` for `storage_failed`, `sensor_failed`, `sensor_silent`, `recordi
 | `state` | each state change: `state`, `chunks`, `points`, `last_ok`, `location` |
 | `warning` | `kind` and `text`: show the text as it is, it is complete and readable; `blind_passage` and `blind_passage_end` also carry `passage` |
 | `progress` | `chunks`, `points` and `rec_t` (as in `status.get`), at most once per second |
-| `sensor` | the sensor's status changed (see below): `connected`, `state`, `fault`, `warning`, `text`, `cause` |
+| `sensor` | the sensor's status changed (see below): `connected`, `state`, `fault`, `warning`, `text`, `core_temp_c`, `cause` |
 | `system` | the scanner computer's temperature or fan changed (see below): `cpu_temp_c`, `fan_percent`, `fan_rpm`, `fan_stopped` |
 | `summary` | at the end of a recording: `imu_mode` (`sensor` = IMU times from the sensor's clock, the normal case; `host_aligned` = rebuilt from arrival times, a fallback; `auto` = too short to decide), `decision` (a readable reason, show as it is), `imu_in`, `imu_out`, `lost_samples` |
 
@@ -367,7 +367,7 @@ Warning kinds: `lens_dirty`, `storage_failed`, `storage_slow`, `storage_low_spac
 
 ### Sensor status
 
-The `sensor` event (openspec `scanner-recovery`) says what the sensor itself is doing, which the device's `state` does not: the device can be `idle` while the sensor is unplugged or in error. The scanner watches the sensor between recordings too (about once a second) and sends the event whenever something a user would see changes: connected or not, the cause, the sensor's state, `fault` or `warning`, or a new fault or warning code (not the temperature alone). The latest is also `status.get`'s `sensor`; a client that fell behind gets the latest when it reads again.
+The `sensor` event (openspec `scanner-recovery`) says what the sensor itself is doing, which the device's `state` does not: the device can be `idle` while the sensor is unplugged or in error. The scanner watches the sensor between recordings too (about once a second) and sends the event whenever something a user would see changes: connected or not, the cause, the sensor's state, `fault` or `warning`, a new fault or warning code, or the core temperature (`core_temp_c`) moving by 1 °C or more from the value last sent (openspec `sensor-core-temperature`). The latest is also `status.get`'s `sensor`; a client that fell behind gets the latest when it reads again.
 
 | Field | Meaning |
 |---|---|
@@ -376,13 +376,14 @@ The `sensor` event (openspec `scanner-recovery`) says what the sensor itself is 
 | `fault` | the sensor reports a fault (an error or fatal code, or its error state): it will not record properly. The text says which and what to do. |
 | `warning` | the sensor reports a warning code worth showing (as `sensor_warning`). |
 | `text` | the whole status in one readable line, show as it is: `Mid-360S state error, core 55.86 C; fatal 0x0116 abnormal external voltage: check the external voltage (battery, cable); …`, or `null` when not connected. |
+| `core_temp_c` | the sensor's own core temperature in °C (Mid-360S: 0.01 °C steps, from its status report), or `null` when the sensor does not report one (the L2, not connected). Use it instead of reading the number out of `text`. |
 | `cause` | when not connected, why, show as it is: `this computer has no address 192.168.1.50 on the sensor's network: is the sensor's Ethernet cable plugged in?` or `the sensor sends no status: check its power and its Ethernet cable.`; otherwise `null`. |
 
 A Mid-360S found sampling while no recording runs (a stop whose idle command was lost, or its own power-up default) is set back to idle within about 3 s; its `state` then goes `sampling` → `idle`.
 
 ```
-← {"event":"sensor","seq":9,"data":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"cause":"the sensor sends no status: check its power and its Ethernet cable."}}
-← {"event":"sensor","seq":10,"data":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; warning 0x0401 communication link was down, now recovered: check the communication link","cause":null}}
+← {"event":"sensor","seq":9,"data":{"connected":false,"state":null,"fault":false,"warning":false,"text":null,"core_temp_c":null,"cause":"the sensor sends no status: check its power and its Ethernet cable."}}
+← {"event":"sensor","seq":10,"data":{"connected":true,"state":"idle","fault":false,"warning":false,"text":"Mid-360S state idle, core 38.10 C; warning 0x0401 communication link was down, now recovered: check the communication link","core_temp_c":38.1,"cause":null}}
 ```
 
 ### System health
