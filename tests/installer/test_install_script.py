@@ -6,8 +6,8 @@ It proves the script's own logic: what it refuses, writes, keeps and repeats.
 That the real NetworkManager, BlueZ and polkit accept the result is shown only
 by an installation on a card.
 """
-import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -101,21 +101,15 @@ class Scanner:
                  % (state, "true" if connected else "false"))
 
     def package(self, version, settings=None):
+        """The real package's layout with a stand-in program and phone client."""
         p = os.path.join(self.folder, "dlidar-" + version)
-        for name in ("install.sh", "lib.sh", "settings.py"):
-            write(os.path.join(p, name), read(os.path.join(REPO, "installer", name)), 0o755)
-        shutil.copytree(os.path.join(REPO, "systemd"), os.path.join(p, "systemd"))
-        write(p + "/bin/dLidar", "program " + version, 0o755)
+        stand_in = os.path.join(self.folder, "stand-in")
+        write(stand_in, "program " + version, 0o755)
+        subprocess.run([REPO + "/installer/stage_package.sh", stand_in, stand_in, version, p], check=True)
         write(p + "/tools/phone_client.py", CLIENT)
-        write(p + "/dlidar.toml.default", settings or read(REPO + "/dlidar.toml"))
-        write(p + "/VERSION", version + "\n")
-        sums = ""
-        for d, _, files in os.walk(p):
-            for f in files:
-                path = os.path.join(d, f)
-                with open(path, "rb") as fh:
-                    sums += f"{hashlib.sha256(fh.read()).hexdigest()}  {os.path.relpath(path, p)}\n"
-        write(p + "/SHA256SUMS", sums)
+        if settings:
+            write(p + "/dlidar.toml.default", settings)
+        subprocess.run("sha256sum $(find . -type f ! -name SHA256SUMS) > SHA256SUMS", shell=True, cwd=p, check=True)
         return p
 
     def run(self, package, *args, kill_at="", user="scan"):
@@ -196,6 +190,14 @@ class Decisions(unittest.TestCase):
         self.assertEqual(lib("network_routes '' 192.168.1.50"), (0, ""))
         for other, same in [("192.168.1.106/24", True), ("192.168.1.7", True), ("192.168.10.1/24", False), ("", False)]:
             self.assertEqual(lib(f"same_range 192.168.1.5 {other}")[0] == 0, same, other)
+
+    def test_defaults_are_the_programs(self):
+        config, script = read(REPO + "/src/app/device_config.h"), read(REPO + "/installer/install.sh")
+        self.assertEqual(re.search(r'kLivoxHostIp = "([^"]+)"', config).group(1),
+                         re.search(r"^DEFAULT_HOST_IP=(\S+)", script, re.M).group(1))
+        sensor = re.search(r"SensorKind sensor = SensorKind::(\w+);", read(REPO + "/src/app/settings.h"))
+        self.assertEqual((sensor.group(1), re.search(r"^DEFAULT_SENSOR=(\S+)", script, re.M).group(1)),
+                         ("LivoxMid360s", "livox_mid360s"))
 
     def test_default_route(self):
         wifi, eth = "default via 1.1.1.1 dev wlan0 proto dhcp metric 600\n", "default via 2.2.2.2 dev eth0 metric 100\n"

@@ -36,6 +36,10 @@ stop() {
     exit 1
 }
 
+# The defaults of a key left out, as in src/app/device_config.h (the tests compare).
+DEFAULT_SENSOR=livox_mid360s
+DEFAULT_HOST_IP=192.168.1.50
+
 setting() { python3 -I "$HERE/settings.py" get "$1" "$2" "$3" "$4"; }
 
 # put FILE MODE: writes stdin to FILE if it differs, in one move. Empty input
@@ -72,7 +76,7 @@ eth_has_cable() { [ "$(cat "$ROOT/sys/class/net/$ETH/carrier" 2>/dev/null)" = 1 
 # read_network FILE: the sensor's network from the settings, in LIDAR_IP, HOST_IP.
 read_network() {
     LIDAR_IP=$(setting "$1" livox_mid360s lidar_ip "")
-    HOST_IP=$(setting "$1" livox_mid360s host_ip 192.168.1.50)
+    HOST_IP=$(setting "$1" livox_mid360s host_ip "$DEFAULT_HOST_IP")
 }
 
 client() { python3 -I "$HERE/tools/phone_client.py" "$@" 2>/dev/null; }
@@ -137,7 +141,7 @@ check_system() {
 check_settings() {
     local file=$SETTINGS sensor
     [ -f "$file" ] || file=$HERE/dlidar.toml.default
-    sensor=$(setting "$file" device sensor livox_mid360s) || stop "The settings cannot be read: ${file#"$ROOT"}"
+    sensor=$(setting "$file" device sensor "$DEFAULT_SENSOR") || stop "The settings cannot be read: ${file#"$ROOT"}"
     [ "$sensor" = livox_mid360s ] || stop "The settings choose the sensor $sensor; this script only sets up the Mid-360S (livox_mid360s)."
     read_network "$file"
 }
@@ -307,18 +311,21 @@ wifi_in_sensor_range() {
 
 # --- 5. Service ---------------------------------------------------------------
 
-start_service() {
+# Makes the placed version the one in use; the one before stays as `previous`.
+switch_version() {
     local before
     before=$(readlink "$OPT/current" 2>/dev/null || true)
     if [ -n "$before" ] && [ "$before" != "releases/$VERSION" ]; then
         link "$before" "$OPT/previous"
     fi
     link "releases/$VERSION" "$OPT/current"
+}
+
+start_service() {
     from_template dlidar.service | put "$UNIT" 644
     systemctl daemon-reload
     systemctl enable --quiet dlidar
     systemctl restart dlidar
-    remove_old_versions
 }
 
 # Keeps the current and the previous version.
@@ -459,7 +466,9 @@ main() {
     step "Sensor network on $ETH"
     set_up_network
     step "Service"
+    switch_version
     start_service
+    remove_old_versions
     report
 }
 

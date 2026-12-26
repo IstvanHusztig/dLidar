@@ -4,7 +4,7 @@
 #
 #   review_gate.sh approve SHA REPORT   record an approval (the agent calls this on PASS)
 #   review_gate.sh check REV...         exit 1 if a revision lacks an approval
-#   review_gate.sh check-merge          the git hooks: exit 1 if a branch being merged lacks one
+#   review_gate.sh check-merge          the git hooks: exit 1 if a branch being merged into a guarded one lacks one
 #   review_gate.sh status [REV]         show the approval of REV (default HEAD)
 #   review_gate.sh claude-hook          Claude Code PreToolUse hook (JSON on stdin)
 #
@@ -64,6 +64,7 @@ merge_heads() {
 
 case "${1:-}" in
 check-merge)
+    case " $GUARDED " in *" $(git branch --show-current) "*) ;; *) exit 0 ;; esac
     heads=$(merge_heads)
     if [ -z "$heads" ] || grep -q '^unresolved:' <<<"$heads"; then
         echo "architecture review: cannot tell which commits this merge brings in (${heads:-nothing found}); refusing." >&2

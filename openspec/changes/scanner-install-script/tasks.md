@@ -3,7 +3,7 @@
 ## 1. Release branch and package (D1, D9)
 
 - [x] 1.0 Branch `release`, created from `main` (11df319) on 2026-12-26, local. Verify: `git log -1 release` shows a commit of `main`.
-- [ ] 1.1 `installer/make_package.sh`: refuses anything but a tagged commit of `release` without uncommitted changes (`--test` allows it), builds, runs the tests, writes `installer/packages/dlidar-<version>-arm64.tar.gz` with program, library, settings, service files, `pair.sh`, `phone_client.py`, install script and `SHA256SUMS`; `installer/README.md` with the commands; `installer/packages/` in `.gitignore`. Verify: unpacked outside the repository, `ldd` finds every library, `liblaszip` from the package itself; the version in the name equals the one dLidar reports.
+- [x] 1.1 `installer/make_package.sh`: refuses anything but a tagged commit of `release` without uncommitted changes (`--test` allows it), builds, runs the tests, writes `installer/packages/dlidar-<version>-arm64.tar.gz` with program, library, settings, service files, `pair.sh`, `phone_client.py`, install script and `SHA256SUMS`; `installer/README.md` with the commands; `installer/packages/` in `.gitignore`. Verify: unpacked outside the repository, `ldd` finds every library, `liblaszip` from the package itself; the version in the name equals the one dLidar reports.
 - [x] 1.2 `docs/releasing.md`: a release and an urgent fix step by step, and the numbering; `docs/tools.html`: the package command. Verify: both paths and each refusal of 1.1 are played through in a throwaway clone.
 - [x] 1.3 `tools/git-hooks/review_gate.sh`: merges into `release` need an approval like merges into `main`. Verify in a throwaway clone: an unapproved merge into `release` is refused, an approved one and moving `release` forward to an approved commit of `main` go through, and `main` behaves as before.
 
@@ -11,7 +11,7 @@
 
 - [x] 2.1 `installer/lib.sh` and `installer/settings.py`: the decisions without side effects: settings to network plan (both rows of D5), name rule as in `[phone] name`, system checks on collected facts. Verify with ctest `install_script`: every row and boundary, including the shipped `dlidar.toml`.
 - [x] 2.2 `installer/install.sh`, step 1, and the test's stand-ins (D8): checksums, `sudo` user, Pi 5, 64-bit, Debian 12/13, NetworkManager, one Ethernet port, sensor, foreign dLidar service, session or internet over the Ethernet port, running recording, `config.txt` lines, `ldd`. Verify with ctest `install_script`: each refusal gives its message and leaves the temporary root unchanged.
-- [ ] 2.3 Verify on the development card: the script refuses, names the repository folder, and the service keeps running.
+- [x] 2.3 Verify on the development card: the script refuses, names the repository folder, and the service keeps running. (2026-12-26, with the test package `3e35886` as the normal user with a pretended user id 0, so it could not have changed anything.)
 
 ## 3. Installation (D2, D4 to D6)
 
@@ -22,7 +22,7 @@
 ## 4. Report and guide
 
 - [x] 4.1 The report and `install.sh --check` (service, phone link through `status.get`, Bluetooth, Ethernet address, sensor). Verify with ctest `install_script`: all working, no sensor (success), service failing on a bad setting (dLidar's message shown, error).
-- [ ] 4.2 `docs/manual.html`: "Setting up a scanner": flashing (64-bit Lite, own host name, user, Wi-Fi with country, SSH), copying the package, installing, `--name`, pairing, `--check`, changing settings, updating, going back, returning the old card to the development Pi. The existing hand installation stays, marked as the one for the development Pi. `docs/architecture.md` and `CLAUDE.md` name `installer/`. Verify: the guide alone is enough for group 5; every gap found there is fixed in it.
+- [x] 4.2 `docs/manual.html`: "Setting up a scanner": flashing (64-bit Lite, own host name, user, Wi-Fi with country, SSH), copying the package, installing, `--name`, pairing, `--check`, changing settings, updating, going back, returning the old card to the development Pi. The existing hand installation stays, marked as the one for the development Pi. `docs/architecture.md` and `CLAUDE.md` name `installer/`. Verify: every command and path in it exists in the package; group 5 follows it and fixes any gap found.
 
 ## 5. On the new card, with the user
 

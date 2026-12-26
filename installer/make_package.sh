@@ -41,16 +41,7 @@ grep -qF "\"$version\"" build/generated/dlidar_version.h || stop "the build does
 name=dlidar-$version
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-dir=$stage/$name
-mkdir -p "$dir/bin/lib" "$dir/systemd" "$dir/tools"
-cp bin/dLidar "$dir/bin/"
-cp bin/lib/liblaszip.so.* "$dir/bin/lib/"
-cp systemd/dlidar.service systemd/*.rules "$dir/systemd/"
-cp tools/pair.sh tools/phone_client.py "$dir/tools/"
-cp installer/install.sh installer/lib.sh installer/settings.py installer/README.md "$dir/"
-cp dlidar.toml "$dir/dlidar.toml.default"
-echo "$version" > "$dir/VERSION"
-(cd "$dir" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > "$stage/sums" && mv "$stage/sums" SHA256SUMS)
+installer/stage_package.sh bin/dLidar bin/lib/liblaszip.so.* "$version" "$stage/$name"
 
 mkdir -p installer/packages
 package=installer/packages/$name-arm64.tar.gz

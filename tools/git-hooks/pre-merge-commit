@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Refuses a merge into main or release of a branch the architecture-reviewer agent has not approved.
-# Runs for a merge that commits by itself; review_gate.sh finds what it merges.
+# Runs for a merge that commits by itself; review_gate.sh knows the guarded branches and finds what is merged.
 set -euo pipefail
-case "$(git branch --show-current)" in main | release) ;; *) exit 0 ;; esac
 exec "$(dirname "$0")/review_gate.sh" check-merge
