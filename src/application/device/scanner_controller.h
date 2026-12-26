@@ -1,7 +1,7 @@
 #pragma once
 
-#include "application/capture/health_monitor.h"
 #include "application/capture/record_session.h"
+#include "application/capture/sensor_status.h"
 #include "application/ports/device_control.h"
 #include "application/ports/device_events.h"
 #include "application/ports/lidar_sensor.h"
