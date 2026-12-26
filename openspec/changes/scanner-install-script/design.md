@@ -92,7 +92,7 @@ Both: never default route, no DNS, no IPv6, connect automatically with a higher 
 With an empty `lidar_ip`, a Wi-Fi in the same range could take the traffic meant for the sensor, hence the warning.
 
 ### D6: Bluetooth, rights, log
-- `ControllerMode = le` is set in `/etc/bluetooth/main.conf` as in the manual, with a backup before the first change. Bluetooth restarts only if the file changed. Active `disable-bt` or UART flow-control lines in `config.txt` stop the script in step 1 with the line to remove; a fresh image has none.
+- `ControllerMode = le` is set in `/etc/bluetooth/main.conf` as in the manual, with a backup before the first change. Bluetooth restarts on every run: after an interrupted one the file may be written but not yet read. Active `disable-bt` or UART flow-control lines in `config.txt` stop the script in step 1 with the line to remove; a fresh image has none.
 - The polkit rules and the unit are filled in from the templates. The user name is checked against the pattern of normal Linux names first, because it ends up inside a rule.
 - `/etc/systemd/journald.conf.d/90-dlidar.conf` sets `Storage=persistent` and `SystemMaxUse=200M`. Newer Raspberry Pi OS images may keep the log in memory only (to be checked on the flashed card, task 5.1); then the phone would lose the log at every reboot. The number 90 makes it win over a lower-numbered file of the system.
 
