@@ -76,6 +76,12 @@ blocking_boot_lines() {
     grep -E '^[[:space:]]*dtoverlay=(disable-bt|uart0[^#]*ctsrts)' || true
 }
 
+# login_methods: the login methods the SSH server accepts, from the refusal
+# "user@host: Permission denied (publickey,password)." on stdin.
+login_methods() {
+    sed -n 's/.*Permission denied (\(.*\))\..*/\1/p'
+}
+
 # le_only: /etc/bluetooth/main.conf on stdin with ControllerMode = le.
 le_only() {
     awk '!done && /^#?[[:space:]]*ControllerMode[[:space:]]*=/ { print "ControllerMode = le"; done = 1; next }

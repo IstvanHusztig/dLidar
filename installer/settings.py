@@ -4,6 +4,8 @@
   settings.py get FILE SECTION KEY DEFAULT   print a value (DEFAULT if left out)
   settings.py name-ok NAME                   exit 1 with the rule if NAME is not a [phone] name
   settings.py with-name FILE NAME            print FILE with [phone] name = NAME
+  settings.py announcement FILE DEFAULT      print the Avahi service file that announces the recordings
+                                             under [phone] name (DEFAULT if left out)
 
 Only the name's line changes; comments and every other line stay as they are.
 """
@@ -11,6 +13,7 @@ import json
 import re
 import sys
 import tomllib
+from xml.sax.saxutils import escape
 
 
 def name_error(name):
@@ -41,14 +44,36 @@ def with_name(text, name):
     return "\n".join(out) + "\n"
 
 
+def get(path, section, key, default):
+    try:
+        with open(path, "rb") as f:
+            return tomllib.load(f).get(section, {}).get(key, default)
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
+        sys.exit(f"{path}: {e}")
+
+
+# The contract with programs that download recordings: docs/recordings-download.md.
+ANNOUNCEMENT = """<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- dLidar: programs on the network find the scanner and its recordings (SFTP).
+     Written by dLidar's install.sh; the name is [phone] name of the settings. -->
+<service-group>
+  <name>{name}</name>
+  <service>
+    <type>_dlidar._tcp</type>
+    <port>22</port>
+    <txt-record>v=1</txt-record>
+    <txt-record>path=PointCloudDump</txt-record>
+  </service>
+</service-group>
+"""
+
+
 def main(argv):
     if len(argv) == 5 and argv[0] == "get":
-        try:
-            with open(argv[1], "rb") as f:
-                value = tomllib.load(f).get(argv[2], {}).get(argv[3], argv[4])
-        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
-            sys.exit(f"{argv[1]}: {e}")
-        print(value)
+        print(get(*argv[1:]))
+    elif len(argv) == 3 and argv[0] == "announcement":
+        sys.stdout.write(ANNOUNCEMENT.format(name=escape(get(argv[1], "phone", "name", argv[2]))))
     elif len(argv) == 2 and argv[0] == "name-ok":
         error = name_error(argv[1])
         if error:

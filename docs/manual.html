@@ -98,6 +98,7 @@
     <li><a href="#sensors">Connecting a sensor</a></li>
     <li><a href="#wiring">Wiring and pinout</a></li>
     <li><a href="#setup">Setting up a scanner</a></li>
+    <li><a href="#download">Copying recordings to the PC</a></li>
     <li><a href="#service">Running as a service</a></li>
     <li><a href="#phone">Phone link</a></li>
     <li><a href="#recording">A recording, step by step</a></li>
@@ -211,7 +212,7 @@ host_ip = "192.168.1.5"
         <li>a host name of its own (not that of the development Pi),</li>
         <li>a user name and password; dLidar will run as this user,</li>
         <li>the Wi-Fi network, its password and your country,</li>
-        <li>SSH switched on.</li>
+        <li>SSH switched on, with <b>password authentication</b>: dMapper and WinSCP log in with this user name and password.</li>
       </ul></li>
     <li><b>Start the Pi without a network cable</b>: its Ethernet port belongs to the sensor. After a minute or two copy the package over and log in, both over the Wi-Fi:
 <pre><code>scp installer/packages/dlidar-&lt;version&gt;-arm64.tar.gz USER@HOSTNAME.local:
@@ -228,12 +229,24 @@ sudo ./install.sh --name Scanner-1</code></pre></li>
   <div class="table-wrap"><table>
     <tr><th>Later</th><th>Do this on the scanner</th></tr>
     <tr><td>Change a setting</td><td>edit <code>/etc/dlidar/dlidar.toml</code> with <code>sudo</code>, then run <code>sudo /opt/dlidar/current/install.sh</code></td></tr>
+    <tr><td>Change the name</td><td><code>sudo /opt/dlidar/current/install.sh --name Scanner-2</code>; the phone, new recordings and dMapper's list of scanners then show it. Earlier recordings keep their names</td></tr>
     <tr><td>Update</td><td>copy, unpack and install the newer package as above, without <code>--name</code>. Settings, recordings, paired phones and Wi-Fi networks stay; the new version's default settings are in <code>/etc/dlidar/dlidar.toml.default</code> to compare</td></tr>
     <tr><td>Go back to the version before</td><td><code>sudo /opt/dlidar/previous/install.sh</code></td></tr>
   </table></div>
-  <p><b>What is where:</b> the program in <code>/opt/dlidar/releases/&lt;version&gt;</code>, with <code>/opt/dlidar/current</code> pointing to the version in use; the settings in <code>/etc/dlidar</code>; the recordings in <code>~/PointCloudDump</code>. The script also sets up the sensor's network connection (<code>lidar</code>), Bluetooth for the phone, the rights described below, and a log that is kept across restarts.</p>
+  <p><b>What is where:</b> the program in <code>/opt/dlidar/releases/&lt;version&gt;</code>, with <code>/opt/dlidar/current</code> pointing to the version in use; the settings in <code>/etc/dlidar</code>; the recordings in <code>~/PointCloudDump</code>. The script also sets up the sensor's network connection (<code>lidar</code>), Bluetooth for the phone, the scanner's announcement on the network, the rights described below, and a log that is kept across restarts.</p>
   <p>It works on Raspberry Pi OS based on Debian 12 and 13, for the Mid-360S.</p>
   <p><b>If the scanner used the development Pi's card before:</b> put that card back into the development Pi. Its dLidar can stay on: the phone then finds two scanners, told apart by their names (<code>--name</code>).</p>
+
+  <h2 id="download">Copying recordings to the PC</h2>
+  <p>The recordings are copied over the Wi-Fi with SFTP, the file transfer of the scanner's SSH server. The PC and the scanner must be on the same network; the user name and password are the ones set when the card was made.</p>
+  <ul>
+    <li><b>With dMapper</b> (once its download function is released): choose the scanner by its name, then the recordings. If the scanner is not in the list, type <code>HOSTNAME.local</code> or its IP address; some networks block the search.</li>
+    <li><b>With WinSCP</b> or any other SFTP program: connect to <code>HOSTNAME.local</code> and copy the folders from <code>PointCloudDump</code>. Copy a recording only when it is saved: its folder then holds a <code>lidarNNNN.laz</code> and no <code>points_tempNNNN.bin</code>.</li>
+  </ul>
+  <p>Do not copy while the scanner is recording: both use the same card. dMapper waits by itself. The rules for programs are in <a href="recordings-download.md"><code>docs/recordings-download.md</code></a>.</p>
+  <p>A scanner set up by the install script announces itself. The development Pi does not; to announce it too, run once from the repository:</p>
+<pre><code>python3 installer/settings.py announcement dlidar.toml dLidar | sudo tee /etc/avahi/services/dlidar.service
+avahi-browse -tr _dlidar._tcp                  # shows it (package avahi-utils)</code></pre>
 
   <h2 id="service">Running as a service</h2>
   <p>On the device, dLidar runs as a systemd service: it starts at boot, recovers any unfinished recording, opens the phone link and the pairing button, watches the sensor, and waits for the phone. There is no length limit; a recording runs until it is stopped.</p>
@@ -339,7 +352,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
       <div class="what">IMU rows are appended to <code>imuNNNN.csv</code>. Points go in raw form to <code>points_tempNNNN.bin</code>, and the packet log and packet state rows are written alongside. Everything on disk is always in a state that can be recovered.</div></div>
     <div class="down">↓ on a stop: the phone's <code>recording.stop</code> or <code>system.shutdown</code>, Ctrl-C/SIGTERM, low disk space (there is no length limit)</div>
     <div class="stage adapt"><div class="who">8. Finishing<small>Finalizing · laz_encoder</small></div>
-      <div class="what">The L2 stops rotating. The last chunk, the IMU timing summary and <code>timingNNNN.json</code> are written. The temporary point file is compressed into <code>lidarNNNN.laz</code> (written as <code>.laz.tmp</code>, renamed when complete) and is deleted last. The state returns to Idle.</div></div>
+      <div class="what">The L2 stops rotating. The last chunk, the IMU timing summary and <code>timingNNNN.json</code> are written. The temporary point file is compressed into <code>lidarNNNN.laz</code> (written as <code>.laz.tmp</code>, renamed when complete). It is deleted last, once the recording is stored on the card. The state returns to Idle.</div></div>
   </div>
 
   <h2 id="time">Time, axes and units</h2>
@@ -503,7 +516,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
   </table></div>
   <p>Every signal has a <b>default action</b>. For all the signals above, the default is to kill the process at once, so no destructors run, buffers aren't flushed and files aren't closed. A program can install its own handler with <code>sigaction()</code> to replace that default. The two exceptions are <code>SIGKILL</code> (<code>kill -9</code>) and power loss: nothing can catch those.</p>
 
-  <p><b>Why dLidar needs them.</b> A recording does a lot of work at the end. <code>points_tempNNNN.bin</code> is read twice and encoded into <code>lidarNNNN.laz.tmp</code>, which is then renamed. The IMU CSV and <code>timingNNNN.json</code> get finished, and the temp file is deleted last. Without handlers, Ctrl-C would kill the process mid-recording and leave a raw temp file, no LAZ, and possibly a half-written CSV row that dMapper would choke on. On the headless Pi, <code>SIGTERM</code> from systemd or <code>SIGHUP</code> from a dropped SSH session are the realistic ways a capture ends.</p>
+  <p><b>Why dLidar needs them.</b> A recording does a lot of work at the end. <code>points_tempNNNN.bin</code> is read twice and encoded into <code>lidarNNNN.laz.tmp</code>, which is then renamed. The IMU CSV and <code>timingNNNN.json</code> get finished, and the temp file is deleted last, once everything is stored on the card. Without handlers, Ctrl-C would kill the process mid-recording and leave a raw temp file, no LAZ, and possibly a half-written CSV row that dMapper would choke on. On the headless Pi, <code>SIGTERM</code> from systemd or <code>SIGHUP</code> from a dropped SSH session are the realistic ways a capture ends.</p>
 
   <p><code>main.cpp</code> calls <code>InstallSignalHandlers()</code> (<code>src/app/signals.h</code>) as its first statement, before anything can be recorded. It installs two groups of handlers and ignores one signal.</p>
 
@@ -578,9 +591,9 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
   <p>Power can fail between any two instructions, so every file is written so that what is on disk is always either complete or recoverable:</p>
   <ul>
     <li><b>Write to a temporary name, then rename.</b> <code>lidarNNNN.laz.tmp</code> and <code>timingNNNN.json.tmp</code> are renamed when complete. A rename within one file system is atomic: the final name either doesn't exist or points to the complete file, never a half-written one.</li>
-    <li><b>Delete the source last.</b> <code>points_tempNNNN.bin</code> is deleted only after the LAZ is renamed. If finalizing is interrupted, the next start sees the temp file and does it again.</li>
+    <li><b>Delete the source last.</b> <code>points_tempNNNN.bin</code> is deleted only after the LAZ is renamed and stored on the card. If finalizing is interrupted, also by a power cut, the next start sees the temp file and does it again.</li>
     <li><b>Whole rows in one <code>write()</code>.</b> The IMU rows of a chunk are formatted into one string and written with one system call. If the write fails, <code>ftruncate</code> cuts the file back to the last committed size; a crash does the same through the signal handler; recovery trims a partial last row after a power loss.</li>
-    <li><b><code>fsync</code></b> on close forces the kernel to put the CSV on the SD card instead of keeping it in its cache.</li>
+    <li><b><code>fsync</code> and <code>syncfs</code></b> make the kernel put a file, or everything on the file system, on the SD card instead of keeping it in its cache, where a power cut loses it. The CSV is stored when it is closed, the LAZ before it is renamed, and then the rename and the recording's other files (<code>store_on_card.h</code>).</li>
     <li><b>A header in the temp file.</b> The 16-byte header tells recovery the record size, so temp files of older builds (32-byte records) can still be finalized.</li>
   </ul>
 
@@ -600,6 +613,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
   <ul>
     <li><a href="architecture.md">architecture.md</a>: the architecture in full, with the deferred items.</li>
     <li><a href="recording-format.md">recording-format.md</a>: every field of every file, per sensor.</li>
+    <li><a href="recordings-download.md">recordings-download.md</a>: how a program on the network, such as dMapper, finds the scanner and downloads recordings.</li>
     <li><a href="livox_mid360s.md">livox_mid360s.md</a>: the Livox Mid-360S: how it is read, its frames and IMU position, its own status and fault codes, network setup, bring-up checklist.</li>
     <li><a href="recording-format-2.html">recording-format-2.html</a>: what recording format 2 added, for dMapper's intensity correction, and how it was verified.</li>
     <li><a href="imu_lidar_time_alignment.md">imu_lidar_time_alignment.md</a>: how IMU and point times are aligned.</li>

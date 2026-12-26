@@ -29,7 +29,7 @@ Out of scope:
 ## Impact
 
 - **Effect on dMapper's input:** none. File names, contents, units, axes and timestamps stay the same, and so does the recording format version.
-- **Code:** the end of saving in `src/adapters/storage/` (one step before the raw points are deleted). Saving takes longer by the time the card needs, measured at 6 s for a 326 MB point cloud.
+- **Code:** the end of saving in `src/adapters/storage/` (one step before the raw points are deleted). Saving takes up to a few seconds longer (measured: 4.4 s and 1.3 s for recordings of 2 and 11 min).
 - **Installer:** the announcement, the package `avahi-daemon` if it is missing, two more lines in the report. It needs a new release after `v27.1a`.
 - **Docs:** `docs/recordings-download.md` (new), `docs/manual.html`, `docs/recording-format.md`, `docs/architecture.md`.
 - **Phone protocol:** unchanged.

@@ -25,6 +25,7 @@ ROOT=${DLIDAR_TEST_ROOT:-}
 OPT=$ROOT/opt/dlidar
 SETTINGS=$ROOT/etc/dlidar/dlidar.toml
 UNIT=$ROOT/etc/systemd/system/dlidar.service
+ANNOUNCEMENT=$ROOT/etc/avahi/services/dlidar.service
 CHECK_WAIT=${DLIDAR_TEST_WAIT:-30} # s, for the service to answer and the sensor to appear
 
 say() { echo "$*"; }
@@ -39,6 +40,7 @@ stop() {
 # The defaults of a key left out, as in src/app/device_config.h (the tests compare).
 DEFAULT_SENSOR=livox_mid360s
 DEFAULT_HOST_IP=192.168.1.50
+DEFAULT_NAME=dLidar
 
 setting() { python3 -I "$HERE/settings.py" get "$1" "$2" "$3" "$4"; }
 
@@ -174,7 +176,7 @@ check_idle() {
 
 install_packages() {
     local missing=() pair lost
-    for pair in bluetoothctl:bluez rfkill:rfkill pkill:procps; do
+    for pair in bluetoothctl:bluez rfkill:rfkill pkill:procps avahi-daemon:avahi-daemon; do
         command -v "${pair%%:*}" > /dev/null || missing+=("${pair#*:}")
     done
     [ -d "$ROOT/etc/polkit-1/rules.d" ] || missing+=(polkitd)
@@ -309,7 +311,17 @@ wifi_in_sensor_range() {
     same_range "$HOST_IP" $addresses
 }
 
-# --- 5. Service ---------------------------------------------------------------
+# --- 5. Announcement on the network ---------------------------------------------
+
+# Programs such as dMapper find the scanner by it (docs/recordings-download.md).
+# Avahi notices a changed file by itself.
+announce() {
+    python3 -I "$HERE/settings.py" announcement "$SETTINGS" "$DEFAULT_NAME" | put "$ANNOUNCEMENT" 644
+    systemctl enable --quiet avahi-daemon
+    systemctl is-active --quiet avahi-daemon || systemctl restart avahi-daemon
+}
+
+# --- 6. Service ---------------------------------------------------------------
 
 # Makes the placed version the one in use; the one before stays as `previous`.
 switch_version() {
@@ -338,7 +350,7 @@ remove_old_versions() {
     done
 }
 
-# --- 6. Report ----------------------------------------------------------------
+# --- 7. Report ----------------------------------------------------------------
 
 FAILED=no
 ok() { echo "  ok       $1"; }
@@ -401,11 +413,37 @@ report_sensor() {
     fi
 }
 
+# Asks the SSH server itself: a login without any method is refused with the
+# list of those it accepts.
+report_downloads() {
+    local methods
+    methods=$(ssh -o PreferredAuthentications=none -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+        -o LogLevel=ERROR -o ConnectTimeout=5 127.0.0.1 true 2>&1 < /dev/null | login_methods || true)
+    if [ -z "$methods" ]; then
+        bad "recordings download: the SSH server does not answer" "Switch it on: sudo systemctl enable --now ssh"
+    elif [[ ,$methods, != *,password,* ]]; then
+        notice "recordings download: SSH accepts no password, only: $methods" \
+            "dMapper and WinSCP cannot log in with a user name and password."
+    else
+        ok "recordings download: SFTP with user name and password"
+    fi
+}
+
+report_announcement() {
+    if [ -f "$ANNOUNCEMENT" ] && systemctl is-active --quiet avahi-daemon; then
+        ok "announced on the network as $(setting "$SETTINGS" phone name "$DEFAULT_NAME")"
+    else
+        bad "announcement: the scanner cannot be found by name on the network" "Run this script again with sudo."
+    fi
+}
+
 report() {
     step "Report"
     report_service
     report_bluetooth
     report_sensor
+    report_downloads
+    report_announcement
     if [ "$FAILED" = yes ]; then
         say "Not everything works yet; see the lines marked FAILED."
         return 1
@@ -465,6 +503,8 @@ main() {
     set_up_bluetooth
     step "Sensor network on $ETH"
     set_up_network
+    step "Announcement on the network"
+    announce
     step "Service"
     switch_version
     start_service

@@ -17,6 +17,8 @@ Measured on the development Pi, 2026-12-26:
 | A key limited to `internal-sftp -R` | lists and reads; a write is refused, and there is no shell |
 | Storing a freshly written 326 MB point cloud on the card (`fsync`) | 6.3 s; until then a power cut can lose it |
 | Announcing a name with spaces and special characters | found with name, address, port and folder |
+| Extra time of D4 at the end of saving, replays as the Mid-360S: 2 min / 11 min of recording | 4.4 s / 1.3 s: most of the point cloud reaches the card while it is being compressed, so the wait does not grow with the length |
+| dMapper's search on Windows 11, by its agent, with a temporary announcement | found within 2 s, one entry, folder read |
 
 ## Goals / Non-Goals
 
@@ -87,7 +89,7 @@ Agreed with the dMapper agent on 2026-12-26, without changes: dMapper browses `_
 
 ## Risks / Trade-offs
 
-- [Saving takes longer] → Some seconds per 300 MB; the phone shows `finalizing` as today. Task 1.2 measures it on a long recording.
+- [Saving takes longer] → A few seconds, whatever the length (table above); the phone shows `finalizing` as today.
 - [`syncfs` waits for everything on the card, also other programs' files] → Nothing else writes much on a scanner.
 - [A download slows the capture through the shared card] → The client pauses (D5), but a client could ignore it. Task 4.2 measures a download during a recording.
 - [The scanner's password is stored on the PC] → dMapper decides how; the read-only key avoids it.

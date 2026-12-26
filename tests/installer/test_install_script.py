@@ -14,12 +14,13 @@ import sys
 import tempfile
 import tomllib
 import unittest
+import xml.etree.ElementTree
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 FAKES = ("apt-get chown dpkg getent id ip journalctl ldd nmcli rfkill ss sync systemctl "
-         "bluetoothctl pkill").split()
+         "bluetoothctl pkill avahi-daemon ssh").split()
 GOOD_LDD = "\tlibc.so.6 => /lib/libc.so.6 (0x1)\n"
 CLIENT = '''import json, os, sys
 f = os.path.join(os.environ["FAKE"], sys.argv[-1])
@@ -61,7 +62,8 @@ class Scanner:
             os.symlink(os.path.join(HERE, "fake_command.sh"), os.path.join(self.bin, name))
         for name, text in {
             "uid": "0\n", "arch": "arm64\n", "ldd": GOOD_LDD, "ss": "", "calls": "",
-            "devices": "wlan0:wifi\neth0:ethernet\nlo:loopback\n", "active": "NetworkManager\nbluetooth\n",
+            "devices": "wlan0:wifi\neth0:ethernet\nlo:loopback\n", "active": "NetworkManager\nbluetooth\navahi-daemon\n",
+            "ssh": "scan@127.0.0.1: Permission denied (publickey,password).\n",
             "routes": "default via 192.168.1.1 dev wlan0 proto dhcp metric 600\n",
             "addresses": "3: wlan0    inet 192.168.1.106/24 scope global wlan0\n",
             "eth_address": "2: eth0    inet 192.168.1.5/32 scope global eth0\n",
@@ -139,6 +141,12 @@ class Scanner:
                     out[key] = (oct(os.stat(p).st_mode & 0o777), read(p))
         return out
 
+    def announced(self):
+        """What the announcement says: name, type, port and the TXT records."""
+        s = xml.etree.ElementTree.fromstring(self.get("/etc/avahi/services/dlidar.service"))
+        return [s.findtext("name"), s.findtext("service/type"), s.findtext("service/port"),
+                *(t.text for t in s.findall("service/txt-record"))]
+
     def network(self):
         """The fields of the connection lidar, as nmcli got them."""
         f = read(os.path.join(self.fake, "lidar")).split("\n")[:-1]
@@ -196,6 +204,8 @@ class Decisions(unittest.TestCase):
         self.assertEqual(re.search(r'kLivoxHostIp = "([^"]+)"', config).group(1),
                          re.search(r"^DEFAULT_HOST_IP=(\S+)", script, re.M).group(1))
         sensor = re.search(r"SensorKind sensor = SensorKind::(\w+);", read(REPO + "/src/app/settings.h"))
+        self.assertEqual(re.search(r'kBleName = "([^"]+)"', config).group(1),
+                         re.search(r"^DEFAULT_NAME=(\S+)", script, re.M).group(1))
         self.assertEqual((sensor.group(1), re.search(r"^DEFAULT_SENSOR=(\S+)", script, re.M).group(1)),
                          ("LivoxMid360s", "livox_mid360s"))
 
@@ -214,6 +224,12 @@ class Decisions(unittest.TestCase):
                           (session("192.168.7.20", "dLidar"), False), ("", False),
                           (session("192.168.7.20") + session("192.168.1.106"), True)]:
             self.assertEqual(lib("ssh_on_address 192.168.7.20 fe80::1", text)[0] == 0, hit, text)
+
+    def test_login_methods(self):
+        for text, methods in [("a@127.0.0.1: Permission denied (publickey,password).\n", "publickey,password"),
+                              ("a@127.0.0.1: Permission denied (publickey).\n", "publickey"),
+                              ("ssh: connect to host 127.0.0.1 port 22: Connection refused\n", ""), ("", "")]:
+            self.assertEqual(lib("login_methods", text), (0, methods))
 
     def test_boot_lines(self):
         text = ("#dtoverlay=disable-bt\ndtoverlay=vc4-kms-v3d\ndtoverlay=uart0\n"
@@ -317,7 +333,9 @@ class Installation(InstallerTest):
         self.assertIn("\nControllerMode = le\n", self.pi.get("/etc/bluetooth/main.conf"))
         self.assertIn("#ControllerMode = dual", self.pi.get("/etc/bluetooth/main.conf.before-dlidar"))
         self.assertIn("Storage=persistent", self.pi.get("/etc/systemd/journald.conf.d/90-dlidar.conf"))
-        self.assertEqual(set(read(self.pi.fake + "/enabled").split()), {"dlidar", "bluetooth"})
+        self.assertEqual(set(read(self.pi.fake + "/enabled").split()), {"dlidar", "bluetooth", "avahi-daemon"})
+        self.assertEqual(self.pi.announced(), ["Scanner-1", "_dlidar._tcp", "22", "v=1", "path=PointCloudDump"])
+        self.assertNotIn("scan", self.pi.get("/etc/avahi/services/dlidar.service").replace("scanner", ""), "the user name")
         n = self.pi.network()
         self.assertEqual((n["ipv4.addresses"], n["ipv4.routes"], n["ipv4.never-default"]),
                          ("192.168.1.5/32", "192.168.1.109/32 src=192.168.1.5", "yes"))
@@ -329,6 +347,19 @@ class Installation(InstallerTest):
         tree, network = self.pi.tree(), self.pi.network()
         self.good(self.pi.run(p))
         self.assertEqual((self.pi.tree(), self.pi.network()), (tree, network))
+
+    def test_announced_name(self):
+        p = self.pi.package("v1")
+        for name in ("Mine", 'a <b> & "c" %h', "Other"):
+            self.good(self.pi.run(p, "--name", name))
+            self.assertEqual(self.pi.announced()[0], name)
+        s = self.pi.get("/etc/dlidar/dlidar.toml")
+        self.pi.put("/etc/dlidar/dlidar.toml", s.replace('name = "Other"', 'name = "By hand"'))
+        self.good(self.pi.run(p))
+        self.assertEqual(self.pi.announced()[0], "By hand")
+        self.pi.put("/etc/dlidar/dlidar.toml", s.replace('name = "Other"', ""))
+        self.good(self.pi.run(p))
+        self.assertEqual(self.pi.announced()[0], "dLidar")
 
     def test_missing_package(self):
         os.rename(self.pi.root + "/etc/polkit-1/rules.d", self.pi.root + "/etc/polkit-1/away")
@@ -426,7 +457,7 @@ class Report(InstallerTest):
         self.good(self.pi.run(p))
         before = self.pi.tree()
         r = self.good(self.pi.run(p, "--check"))
-        self.assertEqual(r.text.count("  ok  "), 4, r.text)
+        self.assertEqual(r.text.count("  ok  "), 6, r.text)
         self.assertEqual(self.pi.tree(), before)
         self.assertFalse([c for c in self.pi.calls() if "restart" in c or " up " in c or "modify" in c])
 
@@ -438,10 +469,26 @@ class Report(InstallerTest):
         self.assertIn("sensor: not connected", r.text)
         self.assertNotIn("nmcli -w 20 connection up lidar", self.pi.calls())
 
+    def test_downloads(self):
+        p = self.installed()
+        self.assertIn("ok       recordings download", self.good(self.pi.run(p, "--check")).text)
+        self.pi.set("ssh", "scan@127.0.0.1: Permission denied (publickey).\n")
+        self.assertIn("SSH accepts no password, only: publickey", self.good(self.pi.run(p, "--check")).text)
+        self.pi.set("ssh", "ssh: connect to host 127.0.0.1 port 22: Connection refused\n")
+        r = self.pi.run(p, "--check")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("sudo systemctl enable --now ssh", r.text)
+        self.assertFalse([c for c in self.pi.calls() if re.search(r"systemctl (enable|start|restart)", c)])
+        self.pi.set("ssh", "scan@127.0.0.1: Permission denied (publickey,password).\n")
+        os.remove(self.pi.root + "/etc/avahi/services/dlidar.service")
+        r = self.pi.run(p, "--check")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("cannot be found by name", r.text)
+
     def test_failures(self):
         p = self.installed()
         self.pi.set("dlidar_fails", "")
-        self.pi.set("active", "NetworkManager\nbluetooth\n")
+        self.pi.set("active", "NetworkManager\nbluetooth\navahi-daemon\n")
         r = self.pi.run(p)
         self.assertEqual(r.returncode, 1)
         self.assertIn("dlidar.toml:7: bad value", r.text)

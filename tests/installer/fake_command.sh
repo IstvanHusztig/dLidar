@@ -21,6 +21,7 @@ case "$me $*" in
     printf '%s\n' "$@" > "$FAKE/lidar" ;;
 "nmcli connection modify lidar "*) shift 3; printf '%s\n' "$@" > "$FAKE/lidar" ;;
 "systemctl is-active --quiet "*) grep -qx "$3" "$FAKE/active" ;;
+"systemctl restart avahi-daemon") echo avahi-daemon >> "$FAKE/active" ;;
 "systemctl restart dlidar") [ -f "$FAKE/dlidar_fails" ] || echo dlidar >> "$FAKE/active" ;;
 "systemctl enable "*) echo "$3" >> "$FAKE/enabled" ;;
 "ldd "*) state ldd ;;
@@ -29,6 +30,7 @@ case "$me $*" in
 "ip -o -4 addr show") state addresses ;;
 "ip -o route show default") state routes ;;
 "ss "*) state ss ;;
+"ssh "*) state ssh >&2; exit 255 ;;
 "apt-get "*) [ ! -f "$FAKE/offline" ] ;;
 "journalctl -u dlidar "*) state journal ;;
 esac
