@@ -128,7 +128,7 @@ Alternatives: one branch per version (`release/0.1`) only pays off when several 
 - [The binary or BlueZ behaves differently on Debian 13: pairing, re-pairing after `--forget`, joining Wi-Fi] → All phone functions are tested on the flashed card (5.3). The old card stays untouched as a fallback until then.
 - [NetworkManager on Debian 13 may store profiles in another place] → The script uses only `nmcli`, never profile files.
 - [The Ethernet profile without the extra address of today's setup was never tested] → First check with the sensor (5.2).
-- [Two scanners with the same name when the old card goes back] → `--name` at installation, and the guide turns off the service on the old card.
+- [Two scanners with the same name when the old card goes back] → `--name` at installation tells them apart. The old card's service stays on: other scanners in range do not disturb the phone.
 - [Same host name on both Pis] → The guide sets another one when flashing.
 - [No time from the network or a clock battery: wrong recording dates] → Same as today, not part of this change.
 
@@ -137,6 +137,6 @@ Alternatives: one branch per version (`release/0.1`) only pays off when several 
 1. Merge this change, with `feature/blind-passage-speed`, into `main` and release `v27.1a` (user's decision, 2026-12-26: an alpha before the test on a card).
 2. Test it on a newly flashed card (group 5).
 3. What the test finds is fixed in the next release, installed over the first, which also tests updating.
-4. Copy the recordings still needed. The old card goes back to the development Pi, with its service turned off.
+4. Copy the recordings still needed. The old card goes back to the development Pi, with its service left on.
 
 Way back at any time: put the old card into the scanner.

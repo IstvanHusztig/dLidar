@@ -233,7 +233,7 @@ sudo ./install.sh --name Scanner-1</code></pre></li>
   </table></div>
   <p><b>What is where:</b> the program in <code>/opt/dlidar/releases/&lt;version&gt;</code>, with <code>/opt/dlidar/current</code> pointing to the version in use; the settings in <code>/etc/dlidar</code>; the recordings in <code>~/PointCloudDump</code>. The script also sets up the sensor's network connection (<code>lidar</code>), Bluetooth for the phone, the rights described below, and a log that is kept across restarts.</p>
   <p>It works on Raspberry Pi OS based on Debian 12 and 13, for the Mid-360S.</p>
-  <p><b>If the scanner used the development Pi's card before:</b> put that card back into the development Pi and turn its service off there, so that the phone does not find two scanners: <code>sudo systemctl disable --now dlidar</code>.</p>
+  <p><b>If the scanner used the development Pi's card before:</b> put that card back into the development Pi. Its dLidar can stay on: the phone then finds two scanners, told apart by their names (<code>--name</code>).</p>
 
   <h2 id="service">Running as a service</h2>
   <p>On the device, dLidar runs as a systemd service: it starts at boot, recovers any unfinished recording, opens the phone link and the pairing button, watches the sensor, and waits for the phone. There is no length limit; a recording runs until it is stopped.</p>

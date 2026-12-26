@@ -30,7 +30,7 @@
 - [ ] 5.2 With the sensor: verify that it is found with the Wi-Fi on 192.168.1.x, and that a 10 min recording has no lost packets.
 - [ ] 5.3 Phone functions: verify pairing, pairing again after `pair.sh --forget`, joining a Wi-Fi network and rejoining after a reboot, the log from before the reboot, and power down.
 - [ ] 5.4 Run the script again with the same package, then with the next release's. Verify: `info.get` gives the new version; settings, recordings, paired phone and Wi-Fi networks are still there; the previous version's script brings it back.
-- [ ] 5.5 Return the old card to the development Pi with its service turned off. Verify: the repository builds and its tests pass there, and the scanner works on its new card.
+- [ ] 5.5 Return the old card to the development Pi (its service stays on). Verify: the repository builds and its tests pass there, and the scanner works on its new card.
 
 ## Workflow follow-up
 
