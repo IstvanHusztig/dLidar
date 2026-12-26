@@ -14,6 +14,8 @@ src/
   app/           composition root: configuration and wiring (main.cpp)
 ```
 
+Outside `src/`, `installer/` puts dLidar on a scanner (package, install script; `docs/manual.html`, "Setting up a scanner"). It uses the finished program, the files in `systemd/` and the settings file, and no code depends on it.
+
 Dependencies point inward only: `app` → `adapters` → `application` → `domain`.
 
 | Layer | May include | Never |

@@ -67,7 +67,7 @@ Alternative: the same layout as the repository in the user's home. Rejected: an 
 ### D3: Bash, with Python for reading the settings
 The script runs `apt-get`, `nmcli` and `systemctl`, so Bash fits. The settings are read with Python's `tomllib` (Python 3.11 in Debian 12, newer in 13), so there is no second hand-written parser. Only `--name` writes to the settings: it replaces the `name` line in `[phone]` and leaves the comments.
 
-Decisions without side effects (settings → network plan, checks on collected facts, name rule) are functions of their own in `installer/lib.sh`, away from the commands that change the system.
+Decisions without side effects (settings → network plan, checks on collected facts) are functions of their own in `installer/lib.sh`, reading and editing the settings (with the name rule) is `installer/settings.py`, away from the commands that change the system.
 
 ### D4: Order of steps
 1. **Check** everything the spec lists, plus `ldd` on the packaged binary (no missing library or version).
@@ -87,7 +87,7 @@ The script owns one profile, `lidar`, bound to the Pi's only Ethernet port, and 
 | `lidar_ip` set | `host_ip/32` | `lidar_ip/32 src host_ip` |
 | `lidar_ip` empty | `host_ip/24` | — |
 
-Both: never default route, no DNS, no IPv6, connect automatically with a higher priority than the system's own wired profile, which stays. The first row is what runs today, minus an address the Mid-360S does not use. It works beside any Wi-Fi, also one on 192.168.1.x.
+Both: never default route, no DNS, no IPv6, connect automatically with a higher priority than the system's own wired profile, which stays. The first row is what runs today, minus an address the Mid-360S does not use. The route metric is 700, above the Wi-Fi's 600 (today 300): with an empty `lidar_ip` and both in the same range, a lower one would send the Wi-Fi's traffic, a login over SSH included, to the sensor's port. It works beside any Wi-Fi, also one on 192.168.1.x.
 
 With an empty `lidar_ip`, a Wi-Fi in the same range could take the traffic meant for the sensor, hence the warning.
 
@@ -119,7 +119,7 @@ release   ──────●────────●────
 - **Numbers:** PATCH for fixes, MINOR for new functions, MAJOR when a scanner or the app needs a manual step. The first is `v0.1.0`, because the README calls dLidar not production ready.
 - **The version comes from the tag:** the build already runs `git describe --always --dirty`, which gives `v0.1.0` on the tagged commit and `v0.1.0-5-g1a2b3c4` five commits later. No version number is written in a file.
 - **Review:** the push hook already asks for an approved architecture review on every branch, and the commits of `main` have it. The merge hook covers only `main`; it is extended to `release` for the urgent fixes.
-- **Packages** are not stored in git. The tag can rebuild one. They could later be attached to a GitHub release, also as the source for updates from the app.
+- **Packages** are not stored in git. The tag can rebuild one. Each is attached to its tag as a GitHub Release: it stays there next to its code, and updates from the app could load it from there. Google Drive would do as a second copy; WeTransfer links expire.
 
 Alternatives: one branch per version (`release/0.1`) only pays off when several versions are maintained at once, and there is one scanner line. Tags on `main` alone would do for tracing, but leave no place for an urgent fix.
 

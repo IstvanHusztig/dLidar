@@ -70,6 +70,7 @@ dLidar serves a protocol (state, progress, warnings, summary, free space, sensor
 ## Documentation
 
 - [`docs/manual.html`](docs/manual.html): how a recording works, the files, settings, wiring, the service, the phone link, failures.
+- [`installer/`](installer/README.md): set up a scanner from a fresh SD card; [`docs/releasing.md`](docs/releasing.md): make a release and its package.
 - [`docs/phone-protocol.md`](docs/phone-protocol.md): the phone protocol.
 - [`docs/recording-format.md`](docs/recording-format.md): every output file and field.
 - [`docs/architecture.md`](docs/architecture.md): the code's layers and how to extend them.

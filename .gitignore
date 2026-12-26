@@ -4,3 +4,4 @@
 /build.ninja
 /build-*/
 /.claude/settings.local.json
+/installer/packages

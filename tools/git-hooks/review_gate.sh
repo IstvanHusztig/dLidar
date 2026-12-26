@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Architecture review gate: a commit may be pushed, or merged into main, only
-# when the architecture-reviewer agent approved it (.claude/agents/architecture-reviewer.md).
+# Architecture review gate: a commit may be pushed, or merged into main or
+# release, only when the architecture-reviewer agent approved it (.claude/agents/architecture-reviewer.md).
 #
 #   review_gate.sh approve SHA REPORT   record an approval (the agent calls this on PASS)
 #   review_gate.sh check REV...         exit 1 if a revision lacks an approval
@@ -13,7 +13,7 @@
 # (its parents after the first), not of itself. Bypass: git push --no-verify.
 set -euo pipefail
 
-MAIN=main
+GUARDED="main release" # the branches only approved commits may be merged into
 dir="$(git rev-parse --path-format=absolute --git-common-dir)/arch-review"
 
 # The revisions that must be approved for REV: itself, or for a merge its merged parents.
@@ -88,7 +88,7 @@ status)
     if [ -f "$dir/$sha" ]; then head -1 "$dir/$sha"; else echo "not approved: $sha"; exit 1; fi
     ;;
 claude-hook)
-    # Blocks `git push` and `git merge` into main in Claude's Bash calls unless approved.
+    # Blocks `git push` and `git merge` into a guarded branch in Claude's Bash calls unless approved.
     revs=$(python3 -c '
 import json, shlex, subprocess, sys
 cmd = json.load(sys.stdin).get("tool_input", {}).get("command", "")
@@ -132,9 +132,9 @@ for part in cmd.replace("&&", ";").replace("||", ";").split(";"):
         src = args[1].split(":")[0].lstrip("+") if len(args) > 1 else "HEAD"
         print(src or "HEAD")
     elif w[1] == "merge" and not {"--abort", "--continue", "--quit"} & set(w):
-        if branch == sys.argv[1]:
+        if branch in sys.argv[1].split():
             print("\n".join(args))
-' "$MAIN")
+' "$GUARDED")
     [ -z "$revs" ] && exit 0
     # shellcheck disable=SC2086
     if ! out=$(check $revs 2>&1); then

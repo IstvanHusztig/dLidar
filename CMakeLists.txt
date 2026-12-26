@@ -287,4 +287,7 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
 add_test(NAME architecture COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_architecture.py --strict ${PROJECT_SOURCE_DIR}/src)
 add_test(NAME architecture_selftest COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tools/check_architecture.py --self-test)
+# The scanner's installer (installer/) in a temporary folder, no system change.
+add_test(NAME install_script COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/installer/test_install_script.py)
+set_tests_properties(install_script PROPERTIES PROCESSORS 3)
 endif()
