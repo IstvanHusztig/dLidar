@@ -531,11 +531,48 @@ namespace dlidar::phone
 
     const char *LogSourceName(LogSource source) { return source == LogSource::System ? "system" : "dlidar"; }
 
+    namespace
+    {
+        // One page of a list answer, {"<key>": [...], "more": <cursor or null>}:
+        // the most entries that fit into a message, `more` included (D5).
+        // entries[i] is the JSON of items[i], whose cursor continues after it;
+        // `more` is the page's own. The caller's entries must each fit alone.
+        template <typename Item>
+        std::string EncodePage(int64_t id, const char *key, std::vector<Json> entries, const std::vector<Item> &items,
+                               const std::optional<std::string> &more)
+        {
+            auto size = [](const Json &j) { return j.dump(-1, ' ', false, Json::error_handler_t::replace).size(); };
+            Json r;
+            r[key] = Json::array();
+            r["more"] = nullptr;
+            const size_t base = Line(Response(id, r)).size() - 4; // without "null"
+            // The cursor after the first n entries.
+            auto more_after = [&](size_t n) {
+                if (n < entries.size())
+                    return Json(items[n - 1].cursor);
+                return more ? Json(*more) : Json(nullptr);
+            };
+            size_t n = 0, used = 0;
+            while (n < entries.size())
+            {
+                const size_t next = used + size(entries[n]) + (n ? 1 : 0);
+                if (base + next + size(more_after(n + 1)) > kMaxMessageBytes)
+                    break;
+                used = next;
+                n++;
+            }
+            if (n == 0 && !entries.empty())
+                n = 1;
+            r["more"] = more_after(n);
+            for (size_t i = 0; i < n; i++)
+                r[key].push_back(std::move(entries[i]));
+            return Line(Response(id, std::move(r)));
+        }
+    }
+
     std::string EncodeLogPage(int64_t id, const LogPage &page)
     {
-        auto dump = [](const Json &j) { return j.dump(-1, ' ', false, Json::error_handler_t::replace); };
         std::vector<Json> entries;
-        std::vector<size_t> sizes;
         for (const LogEntry &e : page.entries)
         {
             Json j;
@@ -544,34 +581,10 @@ namespace dlidar::phone
             j["level"] = LogLevelName(e.level);
             j["source"] = LogSourceName(e.source);
             j["text"] = Clip(e.text, kMaxText);
-            sizes.push_back(dump(j).size());
             entries.push_back(std::move(j));
         }
-        // D5: the most entries that fit, `more` included.
-        Json empty;
-        empty["entries"] = Json::array();
-        empty["more"] = nullptr;
-        const size_t base = Line(Response(id, empty)).size() - 4; // without "null"
-        auto more_size = [&](size_t n) {
-            if (n < entries.size())
-                return dump(Json(page.entries[n - 1].cursor)).size();
-            return page.more ? dump(Json(*page.more)).size() : 4;
-        };
-        size_t n = 0, used = 0;
-        while (n < entries.size() && base + used + sizes[n] + (n ? 1 : 0) + more_size(n + 1) <= kMaxMessageBytes)
-            used += sizes[n] + (n ? 1 : 0), n++;
-        if (n == 0 && !entries.empty())
-            n = 1; // an entry is at most ~6 KiB escaped (1024 text bytes), so this never cuts
-
-        Json r;
-        r["entries"] = Json::array();
-        for (size_t i = 0; i < n; i++)
-            r["entries"].push_back(std::move(entries[i]));
-        if (n < entries.size())
-            r["more"] = page.entries[n - 1].cursor;
-        else
-            r["more"] = page.more ? Json(*page.more) : Json(nullptr);
-        return Line(Response(id, std::move(r)));
+        // An entry is at most ~6 KiB escaped (1024 text bytes), so one always fits.
+        return EncodePage(id, "entries", std::move(entries), page.entries, page.more);
     }
 
     bool DecodeScansListArgs(const Request &request, ScanQuery &query, std::string &message)
@@ -630,9 +643,7 @@ namespace dlidar::phone
 
     std::string EncodeScanPage(int64_t id, const ScanPage &page, const std::optional<std::string> &active)
     {
-        auto dump = [](const Json &j) { return j.dump(-1, ' ', false, Json::error_handler_t::replace); };
         std::vector<Json> entries;
-        std::vector<size_t> sizes;
         for (const ScanEntry &e : page.scans)
         {
             Json j;
@@ -640,34 +651,10 @@ namespace dlidar::phone
             j["modified"] = e.modified;
             j["bytes"] = e.bytes;
             j["recording"] = active && *active == e.name;
-            sizes.push_back(dump(j).size());
             entries.push_back(std::move(j));
         }
-        // As EncodeLogPage: the most entries that fit, `more` included.
-        Json empty;
-        empty["scans"] = Json::array();
-        empty["more"] = nullptr;
-        const size_t base = Line(Response(id, empty)).size() - 4; // without "null"
-        auto more_size = [&](size_t n) {
-            if (n < entries.size())
-                return dump(Json(page.scans[n - 1].cursor)).size();
-            return page.more ? dump(Json(*page.more)).size() : 4;
-        };
-        size_t n = 0, used = 0;
-        while (n < entries.size() && base + used + sizes[n] + (n ? 1 : 0) + more_size(n + 1) <= kMaxMessageBytes)
-            used += sizes[n] + (n ? 1 : 0), n++;
-        if (n == 0 && !entries.empty())
-            n = 1; // a name is at most 255 bytes, so one entry always fits
-
-        Json r;
-        r["scans"] = Json::array();
-        for (size_t i = 0; i < n; i++)
-            r["scans"].push_back(std::move(entries[i]));
-        if (n < entries.size())
-            r["more"] = page.scans[n - 1].cursor;
-        else
-            r["more"] = page.more ? Json(*page.more) : Json(nullptr);
-        return Line(Response(id, std::move(r)));
+        // A name is at most 255 bytes, so one entry always fits.
+        return EncodePage(id, "scans", std::move(entries), page.scans, page.more);
     }
 
     std::string EncodeScanSummary(int64_t id, const ScanSummary &s)

@@ -86,6 +86,26 @@ namespace dlidar
         return index;
     }
 
+    // Every file a recording can have. A new file belongs here: its number is
+    // then never reused, and recovery moves it along with the others.
+    struct RecordingFileKind
+    {
+        const char *prefix;
+        const char *suffix;
+        bool moved_aside; // by recovery; the points temp file and the LAZ made from it are not
+    };
+    const RecordingFileKind kRecordingFiles[] = {
+        {kImuCsvPrefix, kImuCsvSuffix, true},
+        {kLazPrefix, kLazSuffix, false},
+        {kPointsTempPrefix, kPointsTempSuffix, false},
+        {kTimingPrefix, kTimingSuffix, true},
+        {kPacketLogPrefix, kPacketLogSuffix, true},
+        {kPacketStatePrefix, kPacketStateSuffix, true},
+        {kPassageEventsPrefix, kPassageSuffix, true},
+        {kPassageWindowsPrefix, kPassageSuffix, true},
+        {kSummaryPrefix, kSummarySuffix, true},
+    };
+
     // The session number for a new recording: one above the highest used by any
     // recording file in `dir`, so nothing from an earlier recording is overwritten.
     inline int NextSessionIndex(const std::string &dir)
@@ -95,15 +115,8 @@ namespace dlidar
         for (const auto &entry : std::filesystem::directory_iterator(dir, ec))
         {
             std::string name = entry.path().filename().string();
-            highest = std::max({highest, ParseSessionIndex(name, kImuCsvPrefix, kImuCsvSuffix),
-                                ParseSessionIndex(name, kLazPrefix, kLazSuffix),
-                                ParseSessionIndex(name, kPointsTempPrefix, kPointsTempSuffix),
-                                ParseSessionIndex(name, kTimingPrefix, kTimingSuffix),
-                                ParseSessionIndex(name, kPacketLogPrefix, kPacketLogSuffix),
-                                ParseSessionIndex(name, kPacketStatePrefix, kPacketStateSuffix),
-                                ParseSessionIndex(name, kPassageEventsPrefix, kPassageSuffix),
-                                ParseSessionIndex(name, kPassageWindowsPrefix, kPassageSuffix),
-                                ParseSessionIndex(name, kSummaryPrefix, kSummarySuffix)});
+            for (const RecordingFileKind &f : kRecordingFiles)
+                highest = std::max(highest, ParseSessionIndex(name, f.prefix, f.suffix));
         }
         return highest + 1;
     }

@@ -45,6 +45,23 @@ namespace dlidar
                x.warning_generation == y.warning_generation;
     }
 
+    // The rule for publishing the sensor's status, during recordings
+    // (HealthMonitor) and between them (ScannerController): something to show,
+    // and a visible change from the last published one. Not thread-safe.
+    class SensorStatusChange
+    {
+    public:
+        // `known` as SensorStatusOf gives it.
+        bool ShouldPublish(const SensorStatus &s, bool known) const
+        {
+            return known && (!published_ || !SameSensorStatus(s, *published_));
+        }
+        void Published(const SensorStatus &s) { published_ = s; }
+
+    private:
+        std::optional<SensorStatus> published_;
+    };
+
     // The sensor's own fault reports during a recording (openspec
     // livox-diagnostics): reads LidarSensor::Health() at most every `interval`
     // of host time (the first time right away) and raises one SensorFault
@@ -66,10 +83,9 @@ namespace dlidar
             last_ = now;
             bool known = false;
             SensorStatus status = SensorStatusOf(sensor, &known);
-            if (known && (!published_ || !SameSensorStatus(status, published_status_)))
+            if (status_change_.ShouldPublish(status, known))
             {
-                published_ = true;
-                published_status_ = status;
+                status_change_.Published(status);
                 events.OnSensor(status);
             }
             Report(status.health, events);
@@ -115,7 +131,6 @@ namespace dlidar
         uint64_t generation_ = 0;
         bool warned_ = false;
         uint64_t warning_generation_ = 0;
-        bool published_ = false;
-        SensorStatus published_status_;
+        SensorStatusChange status_change_;
     };
 }

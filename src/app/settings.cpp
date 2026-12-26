@@ -151,6 +151,14 @@ std::string Count(const Value &v, long long min, long long max, int &out)
 	return std::string();
 }
 
+std::string Boolean(const Value &v, bool &out)
+{
+	std::string e = Expect(v, Value::Boolean);
+	if (e.empty())
+		out = v.boolean;
+	return e;
+}
+
 const std::vector<Key> &Schema()
 {
 	using S = DeviceSettings;
@@ -166,16 +174,6 @@ const std::vector<Key> &Schema()
 				 s.sensor = SensorKind::LivoxMid360s;
 			 else
 				 return "\"" + v.text + "\" is not supported; use \"unitree_l2\" or \"livox_mid360s\"";
-			 return std::string();
-		 }},
-		{"pairing_button", "gpio",
-		 [](const Value &v, S &s) {
-			 std::string e = Expect(v, Value::Integer);
-			 if (!e.empty())
-				 return e;
-			 if (v.integer < 0 || v.integer > 27)
-				 return std::string("must be a GPIO of the 40-pin header, 0 to 27");
-			 s.gpio.pairing_button_gpio = (int)v.integer;
 			 return std::string();
 		 }},
 		// Removed: recordings have no length limit any more.
@@ -244,14 +242,17 @@ const std::vector<Key> &Schema()
 		 [](const Value &v, S &s) {
 			 return OneOf(v, {2000, 1000, 500, 250, 125, 62.5, 31.25, 15.625}, true, s.livox_mid360s.imu_gyro_range_dps);
 		 }},
-		{"phone", "ble",
+		{"pairing_button", "gpio",
 		 [](const Value &v, S &s) {
-			 std::string e = Expect(v, Value::Boolean);
+			 std::string e = Expect(v, Value::Integer);
 			 if (!e.empty())
 				 return e;
-			 s.phone.ble = v.boolean;
+			 if (v.integer < 0 || v.integer > 27)
+				 return std::string("must be a GPIO of the 40-pin header, 0 to 27");
+			 s.gpio.pairing_button_gpio = (int)v.integer;
 			 return std::string();
 		 }},
+		{"phone", "ble", [](const Value &v, S &s) { return Boolean(v, s.phone.ble); }},
 		{"phone", "name",
 		 [](const Value &v, S &s) {
 			 std::string e = Expect(v, Value::String);
@@ -280,13 +281,7 @@ const std::vector<Key> &Schema()
              s.livox_mid360s.confidence_policy = v.text;
              return std::string();
          }},
-		{"blind_passage", "enabled",
-		 [](const Value &v, S &s) {
-			 std::string e = Expect(v, Value::Boolean);
-			 if (e.empty())
-				 s.blind_passage.enabled = v.boolean;
-			 return e;
-		 }},
+		{"blind_passage", "enabled", [](const Value &v, S &s) { return Boolean(v, s.blind_passage.enabled); }},
 		{"blind_passage", "reading",
 		 [](const Value &v, S &s) {
 			 std::string e = Expect(v, Value::String);
@@ -308,16 +303,22 @@ const std::vector<Key> &Schema()
 		{"blind_passage", "limit", [](const Value &v, S &s) { return Number(v, 0.0, 86400.0, s.blind_passage.limit); }},
 		{"blind_passage", "on", [](const Value &v, S &s) { return Number(v, 0.0, 1e12, s.blind_passage.on); }},
 		{"blind_passage", "off", [](const Value &v, S &s) { return Number(v, 0.0, 1e12, s.blind_passage.off); }},
-		{"livox_mid360s", "drop_low_confidence",
-		 [](const Value &v, S &s) {
-			 std::string e = Expect(v, Value::Boolean);
-			 if (!e.empty())
-				 return e;
-			 s.livox_mid360s.drop_low_confidence = v.boolean;
-			 return std::string();
-		 }},
+		{"livox_mid360s", "drop_low_confidence", [](const Value &v, S &s) { return Boolean(v, s.livox_mid360s.drop_low_confidence); }},
 	};
 	return keys;
+}
+
+// The known sections in the schema's order: "[a], [b]<last>[c]".
+std::string SectionList(const std::string &last)
+{
+	std::vector<std::string> sections;
+	for (const Key &k : Schema())
+		if (std::find(sections.begin(), sections.end(), k.section) == sections.end())
+			sections.push_back(k.section);
+	std::string list;
+	for (size_t i = 0; i < sections.size(); i++)
+		list += (i == 0 ? "" : i + 1 < sections.size() ? ", " : last) + "[" + sections[i] + "]";
+	return list;
 }
 
 bool IsBareKeyChar(char c)
@@ -509,7 +510,7 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			for (const Key &k : Schema())
 				known = known || sec == k.section;
 			if (!known)
-				return fail("unknown section [" + sec + "]; known: [device], [unitree_l2], [livox_mid360s], [pairing_button], [phone], [blind_passage]");
+				return fail("unknown section [" + sec + "]; known: " + SectionList(", "));
 			for (const std::string &done : seen_sections)
 				if (done == sec)
 					return fail("section [" + sec + "] appears twice");
@@ -527,7 +528,7 @@ bool ParseSettings(const std::string &text, const std::string &name, DeviceSetti
 			if (!IsBareKeyChar(c))
 				return fail(c == '.' ? "dotted keys are not supported" : "\"" + key + "\" is not a plain key");
 		if (section.empty())
-			return fail("key \"" + key + "\" is outside a section; put it under [device], [unitree_l2], [livox_mid360s], [pairing_button], [phone] or [blind_passage]");
+			return fail("key \"" + key + "\" is outside a section; put it under " + SectionList(" or "));
 		const Key *known = nullptr;
 		for (const Key &k : Schema())
 			if (section == k.section && key == k.name)

@@ -162,13 +162,7 @@ namespace dlidar
         };
         const int newest = std::max(index(timing, kTimingPrefix, kTimingSuffix), index(events, kPassageEventsPrefix, kPassageSuffix));
         if (file.empty() || index(file, kSummaryPrefix, kSummarySuffix) < newest || !ReadSummaryFile(file, summary))
-        {
-            summary = ScanSummary();
-            if (!timing.empty())
-                summary.summary = ReadTimingSummary(timing);
-            if (!events.empty() && !ReadScanEvents(events, summary.events, summary.events_recorded))
-                summary.events.clear();
-        }
+            summary = BuildScanSummary(timing, events);
         // Renamed or deleted while it was read.
         if (!IsFolder(path))
             return ScanResult::NotFound;

@@ -147,7 +147,8 @@ void TestUnsupported()
 		{"[unitree_l2]\nwork_mode\n", ":2:", "key = value"},
 		{"[device]\n = 5\n", ":2:", "missing key"},
 		{"[unitree_l2]\nwork_mode =\n", ":2:", "missing value"},
-		{"sensor = \"unitree_l2\"\n", ":1:", "outside a section"},
+		{"sensor = \"unitree_l2\"\n", ":1:",
+		 "is outside a section; put it under [device], [unitree_l2], [livox_mid360s], [pairing_button], [phone] or [blind_passage]"},
 	};
 	for (const Case &c : cases)
 	{
@@ -164,7 +165,8 @@ void TestUnknownAndBadValues()
 		const char *line;
 		const char *problem;
 	} cases[] = {
-		{"[device]\n[lidar]\n", ":2:", "unknown section [lidar]"},
+		{"[device]\n[lidar]\n", ":2:", 
+		 "unknown section [lidar]; known: [device], [unitree_l2], [livox_mid360s], [pairing_button], [phone], [blind_passage]"},
 		{"[unitree_l2]\nlidar_iq = \"192.168.0.62\"\n", ":2:", "unknown key \"lidar_iq\""},
 		{"[device]\nmount = \"+Z +Y -X\"\n", ":2:", "unknown key \"mount\" in [device]"},
 		{"[device]\n[device]\n", ":2:", "appears twice"},

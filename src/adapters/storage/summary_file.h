@@ -11,8 +11,9 @@ namespace dlidar
     // answer, derived from its timingNNNN.json and eventsNNNN.tsv. Its own
     // small JSON code: nlohmann/json stays the phone adapter's.
 
-    // The summary of recording `index` in `dir`, from its timing and events files.
-    ScanSummary BuildScanSummary(const std::string &dir, int index);
+    // A scan's summary from its timingNNNN.json and eventsNNNN.tsv; a file that
+    // is missing (or an empty path) leaves its part empty.
+    ScanSummary BuildScanSummary(const std::string &timing_path, const std::string &events_path);
 
     // Writes `summary` to `path` whole: a temporary file, fsync, rename.
     bool WriteSummaryFile(const std::string &path, const ScanSummary &summary, std::string &error);

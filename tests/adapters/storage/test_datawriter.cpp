@@ -899,7 +899,7 @@ void TestPassageFiles()
     event_log.reset();
     // The summary file, after the last warning: the same as timing + events read directly.
     storage.WriteSummary();
-    ScanSummary from_file, direct = BuildScanSummary(folder, 1);
+    ScanSummary from_file, direct = BuildScanSummary(JoinPath(folder, TimingName(1)), JoinPath(folder, PassageEventsName(1)));
     CHECK(ReadSummaryFile(JoinPath(folder, SummaryName(1)), from_file), "summary file reads");
     bool same = from_file.events_recorded == direct.events_recorded && from_file.events.size() == direct.events.size() &&
                 direct.events.size() == 4 && !from_file.summary == !direct.summary;

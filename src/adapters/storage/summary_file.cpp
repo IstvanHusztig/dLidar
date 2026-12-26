@@ -360,11 +360,11 @@ namespace dlidar
         }
     }
 
-    ScanSummary BuildScanSummary(const std::string &dir, int index)
+    ScanSummary BuildScanSummary(const std::string &timing_path, const std::string &events_path)
     {
         ScanSummary s;
-        s.summary = ReadTimingSummary(JoinPath(dir, TimingName(index)));
-        if (!ReadScanEvents(JoinPath(dir, PassageEventsName(index)), s.events, s.events_recorded))
+        s.summary = ReadTimingSummary(timing_path);
+        if (!ReadScanEvents(events_path, s.events, s.events_recorded))
             s.events.clear();
         return s;
     }
@@ -470,7 +470,9 @@ namespace dlidar
     bool WriteRecordingSummary(const std::string &dir, int index)
     {
         std::string error;
-        if (WriteSummaryFile(JoinPath(dir, SummaryName(index)), BuildScanSummary(dir, index), error))
+        const ScanSummary summary =
+            BuildScanSummary(JoinPath(dir, TimingName(index)), JoinPath(dir, PassageEventsName(index)));
+        if (WriteSummaryFile(JoinPath(dir, SummaryName(index)), summary, error))
             return true;
         std::cerr << "WARNING: " << error << "; the scan has no summary file." << std::endl;
         return false;

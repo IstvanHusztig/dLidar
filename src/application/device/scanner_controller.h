@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/capture/health_monitor.h"
 #include "application/capture/record_session.h"
 #include "application/ports/device_control.h"
 #include "application/ports/device_events.h"
@@ -137,8 +138,7 @@ namespace dlidar
         uint64_t accepted_ = 0;  // starts accepted
         uint64_t finished_ = 0;  // recordings whose final state was delivered
         std::atomic<bool> stop_{false};
-        bool sensor_published_ = false; // last_sensor_ was sent
-        SensorStatus last_sensor_;
+        SensorStatusChange sensor_change_; // knows the last status sent, a recording's too
         std::thread worker_;     // last: started once the members above exist
 
         void WorkerLoop()
@@ -250,8 +250,7 @@ namespace dlidar
         {
             {
                 std::lock_guard<std::mutex> lock(mutex_);
-                sensor_published_ = true;
-                last_sensor_ = s;
+                sensor_change_.Published(s);
             }
             Forward([&] { events_.OnSensor(s); });
         }
@@ -273,7 +272,7 @@ namespace dlidar
                 bool changed;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
-                    changed = known && (!sensor_published_ || !SameSensorStatus(s, last_sensor_));
+                    changed = sensor_change_.ShouldPublish(s, known);
                 }
                 if (changed)
                     OnSensor(s);
