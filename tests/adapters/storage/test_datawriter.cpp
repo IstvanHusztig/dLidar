@@ -4,6 +4,7 @@
 //   - SIGINT stops gracefully and produces points.laz,
 //   - a leftover points_temp.bin is converted to LAZ on the next start, both
 //     the current layout and the header-less one of older builds,
+//   - the points temp file is deleted only once the recording is on the card,
 //   - the CSV row format is unchanged,
 //   - recording format 2: LAZ extra bytes, packetstateNNNN.tsv and the
 //     recording keys in timingNNNN.json.
@@ -21,10 +22,37 @@
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
+#include <functional>
 #include <random>
 #include <set>
 #include <sstream>
+#include <sys/syscall.h>
 #include <sys/wait.h>
+#include <unistd.h>
+
+// Stand-ins for the system's fsync and syncfs: they tell the test when dLidar
+// waits for the card, and can report a card error or stop the process there.
+namespace
+{
+std::function<int(const char *call, const std::string &path)> g_on_store;
+
+int Store(const char *call, long number, int fd)
+{
+    if (g_on_store)
+    {
+        char path[4096] = {};
+        ssize_t n = readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), path, sizeof path - 1);
+        if (int error = g_on_store(call, std::string(path, n > 0 ? (size_t)n : 0)))
+        {
+            errno = error;
+            return -1;
+        }
+    }
+    return (int)syscall(number, fd);
+}
+} // namespace
+extern "C" int fsync(int fd) { return Store("fsync", SYS_fsync, fd); }
+extern "C" int syncfs(int fd) noexcept { return Store("syncfs", SYS_syncfs, fd); }
 
 using namespace unitree_lidar_sdk;
 using dlidar::l2::AppendPacketStateRow;
@@ -362,6 +390,80 @@ void TestSigintFinalizes()
     CHECK(fs::exists(JoinPath(dir, LazName(1))), "no lidar0001.laz");
     CheckLaz(dir, rows / 200 * 2000);
     fs::remove_all(dir);
+}
+
+// The raw points are deleted only once the recording is on the card: the LAZ is
+// stored before it gets its name, then the folder, then the temp file goes. A
+// stop at either point, or a card error there, is finished on the next start.
+void TestStoredBeforeTempDeleted()
+{
+    printf("points temp file deleted only once the recording is on the card\n");
+    auto record = [](const std::string &dir) {
+        ContinuousDataWriter w(kRecordingProfile);
+        int64_t imu = 0, pts = 0;
+        bool ok = w.Open(dir);
+        for (int c = 0; c < 3; c++)
+            w.AppendChunk(Chunk(c, imu, pts, 200, 2000));
+        return ok && w.CloseAndPackageLAZ();
+    };
+    auto files = [](const std::string &dir) {
+        std::string laz = JoinPath(dir, LazName(1));
+        return std::string(fs::exists(JoinPath(dir, PointsTempName(1))) ? "temp " : "") +
+               (fs::exists(laz + ".tmp") ? "part " : "") + (fs::exists(laz) ? "laz" : "");
+    };
+    {
+        std::string dir = MakeTempDir(), log;
+        g_on_store = [&](const char *call, const std::string &path) {
+            if (path != JoinPath(dir, ImuCsvName(1))) // stored when it is closed, before
+                log += std::string(call) + " " + fs::path(path).filename().string() + ": " + files(dir) + "\n";
+            return 0;
+        };
+        CHECK(record(dir), "saving");
+        g_on_store = nullptr;
+        std::string want = "fsync lidar0001.laz.tmp: temp part \nsyncfs " + fs::path(dir).filename().string() + ": temp laz\n";
+        CHECK(log == want, "stored:\n%s", log.c_str());
+        CHECK(files(dir) == "laz", "after saving: %s", files(dir).c_str());
+        fs::remove_all(dir);
+    }
+    const std::string part = LazName(1) + ".tmp";
+    for (bool at_folder : {false, true})
+        for (bool killed : {false, true})
+        {
+            std::string dir = MakeTempDir();
+            auto here = [&](const char *call, const std::string &path) {
+                return at_folder ? strcmp(call, "syncfs") == 0 : fs::path(path).filename() == part;
+            };
+            if (killed)
+            {
+                fflush(stdout);
+                pid_t pid = fork();
+                if (pid == 0)
+                {
+                    g_on_store = [&](const char *call, const std::string &path) {
+                        if (here(call, path))
+                            kill(getpid(), SIGKILL);
+                        return 0;
+                    };
+                    record(dir);
+                    _exit(0);
+                }
+                int status;
+                waitpid(pid, &status, 0);
+                CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL, "child status %d", status);
+            }
+            else
+            {
+                g_on_store = [&](const char *call, const std::string &path) { return here(call, path) ? EIO : 0; };
+                CHECK(!record(dir), "a card error must fail the saving");
+                g_on_store = nullptr;
+                CHECK(!fs::exists(JoinPath(dir, part)), "half stored LAZ left");
+            }
+            CHECK(fs::exists(JoinPath(dir, PointsTempName(1))), "temp file gone (folder %d, killed %d)", at_folder, killed);
+            CHECK(RecoverInterruptedRecording(dir, false, {kRecordingProfile}), "recovery");
+            CHECK(files(dir) == "laz", "after recovery: %s", files(dir).c_str());
+            CheckLaz(dir, 6000);
+            fs::remove_all(dir);
+        }
 }
 
 // A temp file left by an earlier build (recording format 1: no header, 32-byte
@@ -1082,6 +1184,7 @@ int main()
     TestKilledMidWrite();
     TestCrashTruncatesCsv();
     TestSigintFinalizes();
+    TestStoredBeforeTempDeleted();
     TestLeftoverTempConverted(1);
     TestLeftoverTempConverted(2);
     TestLeftoverTempConverted(3);

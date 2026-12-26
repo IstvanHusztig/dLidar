@@ -4,6 +4,7 @@
 #include "adapters/storage/laz_reader.h"
 
 #include "adapters/storage/recording_files.h"
+#include "adapters/storage/store_on_card.h"
 
 #include <dll/laszip_api.h>
 
@@ -198,6 +199,36 @@ namespace dlidar
         memcpy(out + 16, &pt.theta, 4);
     }
 
+    // Turns the complete LAZ `part_path` into `laz_path` and deletes the points
+    // temp file, once the recording is on the card: a power cut before that is
+    // recovered from the temp file, which also stays if the card reports an error.
+    static bool ReplaceTempByLaz(const std::string &temp_path, const std::string &part_path, const std::string &laz_path,
+                                 const std::string &out_dir)
+    {
+        std::error_code ec;
+        auto kept = [&](const std::string &what, const std::string &why) {
+            std::cerr << "Error: cannot store " << what << " on the card: " << why << "; " << temp_path
+                      << " is kept and will be finalized on the next start." << std::endl;
+            return false;
+        };
+        std::string why;
+        if (!StoreFileOnCard(part_path, why))
+        {
+            std::filesystem::remove(part_path, ec);
+            return kept(part_path, why);
+        }
+        std::filesystem::rename(part_path, laz_path, ec);
+        if (ec)
+        {
+            std::cerr << "Error: cannot rename " << part_path << ": " << ec.message() << std::endl;
+            return false;
+        }
+        if (!StoreFolderOnCard(out_dir, why)) // the rename and the recording's other files
+            return kept("the recording in " + out_dir, why);
+        std::filesystem::remove(temp_path, ec);
+        return true;
+    }
+
     bool FinalizePointsTemp(const std::string &temp_path, const std::string &out_dir, int index,
                             const std::vector<RecordingProfile> &profiles)
     {
@@ -249,15 +280,7 @@ namespace dlidar
             return false;
         }
         in.close();
-        std::filesystem::rename(part_path, laz_path, ec);
-        if (ec)
-        {
-            std::cerr << "Error: cannot rename " << part_path << ": " << ec.message() << std::endl;
-            return false;
-        }
-
-        std::filesystem::remove(temp_path, ec);
-        return true;
+        return ReplaceTempByLaz(temp_path, part_path, laz_path, out_dir);
     }
 
     bool ReadLazPoints(const std::string &path, const std::function<void(const LazPoint &)> &each, std::string &error)

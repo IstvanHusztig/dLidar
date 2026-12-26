@@ -16,8 +16,9 @@ namespace dlidar
     // described by the profile of the sensor id the temp file names (one of
     // `profiles`; an unknown id keeps the temp file). A trailing partial
     // record (from an interrupted write) is ignored. The LAZ is written to a .tmp
-    // file and renamed when complete; the temp file is deleted only after that, so
-    // an interrupted finalization is simply redone next time.
+    // file and renamed when complete; the temp file is deleted only once the
+    // recording is on the card, so an interrupted finalization (a power cut too)
+    // is simply redone next time.
     bool FinalizePointsTemp(const std::string &temp_path, const std::string &out_dir, int index,
                             const std::vector<RecordingProfile> &profiles);
 }

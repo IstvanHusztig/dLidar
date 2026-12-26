@@ -37,7 +37,7 @@ The files in the folder share the session number NNNN = `<nr>`, so a file copied
 | `eventsNNNN.tsv` | 5 | Blind passages: one row per start and end (see below); from format 6 every warning and error of the recording. |
 | `passageNNNN.tsv` | 5 | The blind-passage detector: one row per second of recording time (see below). |
 | `summaryNNNN.json` | 6 | The scan's summary and its warnings and errors, written when it is saved (see below). |
-| `points_tempNNNN.bin` | 1 | Exists only while recording; the crash-recovery source of the LAZ. |
+| `points_tempNNNN.bin` | 1 | Exists only while recording and saving; the crash-recovery source of the LAZ. Deleted once the LAZ is stored on the card, so a folder with a LAZ and without this file holds a finished recording (`docs/recordings-download.md`). |
 
 dMapper reads every `.csv`, `.las` and `.laz` in the folder it is given, so a recording has no other file with those extensions; point it at one scan folder (it holds exactly one LAZ/CSV pair). dMapper does not search subfolders, so `PointCloudDump/` itself has no new recordings for it. A recording interrupted by a kill, crash or power loss is finalized on the next start (or with `--finalize`) inside its scan folder; one of an older build directly in `PointCloudDump/` goes into `recovered_<time>/` with all its files (in place with `--finalize`).
 
