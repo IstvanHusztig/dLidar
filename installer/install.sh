@@ -316,7 +316,9 @@ wifi_in_sensor_range() {
 # Programs such as dMapper find the scanner by it (docs/recordings-download.md).
 # Avahi notices a changed file by itself.
 announce() {
-    python3 -I "$HERE/settings.py" announcement "$SETTINGS" "$DEFAULT_NAME" | put "$ANNOUNCEMENT" 644
+    local name
+    name=$(setting "$SETTINGS" phone name "$DEFAULT_NAME")
+    python3 -I "$HERE/announcement.py" "$name" | put "$ANNOUNCEMENT" 644
     systemctl enable --quiet avahi-daemon
     systemctl is-active --quiet avahi-daemon || systemctl restart avahi-daemon
 }

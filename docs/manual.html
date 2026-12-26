@@ -244,8 +244,8 @@ sudo ./install.sh --name Scanner-1</code></pre></li>
     <li><b>With WinSCP</b> or any other SFTP program: connect to <code>HOSTNAME.local</code> and copy the folders from <code>PointCloudDump</code>. Copy a recording only when it is saved: its folder then holds a <code>lidarNNNN.laz</code> and no <code>points_tempNNNN.bin</code>.</li>
   </ul>
   <p>Do not copy while the scanner is recording: both use the same card. dMapper waits by itself. The rules for programs are in <a href="recordings-download.md"><code>docs/recordings-download.md</code></a>.</p>
-  <p>A scanner set up by the install script announces itself. The development Pi does not; to announce it too, run once from the repository:</p>
-<pre><code>python3 installer/settings.py announcement dlidar.toml dLidar | sudo tee /etc/avahi/services/dlidar.service
+  <p>A scanner set up by the install script announces itself. The development Pi does not; to announce it too, run once from the repository, with the name from <code>dlidar.toml</code>:</p>
+<pre><code>python3 installer/announcement.py NAME | sudo tee /etc/avahi/services/dlidar.service
 avahi-browse -tr _dlidar._tcp                  # shows it (package avahi-utils)</code></pre>
 
   <h2 id="service">Running as a service</h2>

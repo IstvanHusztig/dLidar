@@ -158,6 +158,13 @@ All format 1 keys are unchanged (including its own `"format_version": 1`, the ve
 | `sdk_version` | 2 | From `getVersionOfSDK` (falls back to `unitree_lidar_sdk_VERSION`, 2.0.4). |
 | `work_mode` | 2 | L2: the value sent with `setLidarWorkMode` (`work_mode` in the settings, default 0). −1 if the sensor has none. |
 
+Two format 1 keys are part of the contract with programs that download recordings (`docs/recordings-download.md`), so they keep their names, types and meaning:
+
+| Key | Value |
+|---|---|
+| `epoch_offset_ns` | Integer, ns: `timestampUnix − timestamp` of the IMU CSV, that is the Unix time of the recording's zero by the Pi's clock. It identifies the recording. |
+| `span_s` | The recording's length in s. |
+
 ## `eventsNNNN.tsv` and `passageNNNN.tsv` (from format 5)
 
 The blind-passage detector (openspec `blind-passage-warning`, after dMapper's reference `tools/blind_passage.py`): in a smooth tunnel or a straight corridor no surface faces along the passage, and odometry cannot hold its position along it. During the recording, per 1 s window of recording time (`floor(t)`, `t` the LAZ `gps_time`), it takes that window's points as written to the LAZ (mounted frame, after the point filter, coordinates on the LAZ's 0.1 mm grid as a reader gets them back: `LazCoordinate`), keeps those with `min_range <= |p| <= max_range`, thins them to one centroid per `voxel` cube, makes a centroid a flat piece when the centroids within `radius` (itself included) are at least `min_neighbours` and the smallest eigenvalue of their covariance is at most `flatness_max` of the sum, and sums `S = Σ n nᵀ` over the pieces' normals. Its eigenvalues `l_min <= l_mid <= l_max` say how well the surfaces constrain each direction; the eigenvector of `l_min` (largest component made positive) is the weak axis, in a blind passage its direction. A window with fewer than `min_pieces` pieces has no reading. A blind passage starts when the deciding reading (`l_min` or `ratio` = `l_min / l_max`) stays below `on` for `persist` read windows, and ends when it stays at or above `off` for `persist` read windows; unread or dropped windows neither start, end nor interrupt a run. The settings are in `timingNNNN.json` (`blind_passage`).

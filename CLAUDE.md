@@ -57,7 +57,7 @@ Clean Architecture; read `docs/architecture.md` first (layers, ports, data flow,
 ## Reference Docs
 
 - `docs/manual.html`: the dLidar manual, for readers new to dLidar: what a recording does step by step, the files, failure handling, and how the functionality spreads across the layers. Keep it in step with `docs/architecture.md`.
-- `docs/recordings-download.md`: the contract with dMapper's download over SFTP (openspec `recordings-download`): the announcement `_dlidar._tcp` (`installer/settings.py announcement`), "finished" = `lidarNNNN.laz` present and `points_tempNNNN.bin` absent, how to tell a busy scanner. dLidar has no code for it, but the order in which recording files appear is part of it. Tell dMapper's side before changing it.
+- `docs/recordings-download.md`: the contract with dMapper's download over SFTP (openspec `recordings-download`): the announcement `_dlidar._tcp` (`installer/announcement.py`), "finished" = `lidarNNNN.laz` present and `points_tempNNNN.bin` absent, a busy scanner = a file of an unfinished recording grows. dLidar has no code for it, but the order in which recording files appear is part of it. Tell dMapper's side before changing it.
 - `docs/livox_mid360s.md`: the Mid-360S: specs, how dLidar reads it, frames and IMU position, network, bring-up checklist.
 - `docs/unitree_l2_slam_tuning.md`: L2 hardware specs, the SLAM tuning targets, and how dLidar's output units, frames and timestamps match the SLAM config.
 

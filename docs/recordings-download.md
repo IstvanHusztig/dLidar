@@ -64,11 +64,11 @@ For the list, without downloading the point cloud:
 
 A download shares the scanner's card with the recording. Wait while the scanner is busy:
 
-- **Busy** means that a `points_tempNNNN.bin` (recording) or a `lidarNNNN.laz.tmp` (saving) in any folder grows between two listings 3 s apart.
-- If such a file is there but does not grow, it is a leftover and blocks nothing.
+- **Busy** means that any file of an unfinished recording (section 3) grows between two listings 3 s apart: `points_tempNNNN.bin` and `imuNNNN.csv` while recording, `lidarNNNN.laz.tmp` while saving. Look at all of them: with something in front of the sensor, no points may come for a while, but the IMU file goes on.
+- An unfinished recording in which nothing grows is a leftover and blocks nothing.
 - Do not start a download while the scanner is busy. During one, look again at least every 10 s, and pause until the scanner is no longer busy.
 
-While a recording is being saved, there are moments in which neither file grows. A download that starts then harms nothing, it only makes the saving slower. The rule protects the recording itself, during which `points_tempNNNN.bin` grows about once a second.
+While a recording is being saved, there are moments in which neither file grows. A download that starts then harms nothing, it only makes the saving slower. The rule protects the recording itself, during which files grow about once a second.
 
 ## 5. Download
 
