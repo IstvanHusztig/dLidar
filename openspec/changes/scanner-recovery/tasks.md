@@ -21,11 +21,16 @@
 
 - [x] 4.1 `Mailbox::Event::Sensor` (latest never dropped), `PhoneEvents::OnSensor`, `PhoneServer` (event, held latest, `status.get` `sensor`, `hello`)
 - [x] 4.2 Codec: `EncodeSensorEvent`, `SensorFields`; tests (codec, server, mailbox overflow)
-- [ ] 4.3 Tell the app agent: `recording.stop` leaves an error; the `sensor` event and field
+- [x] 4.3 Tell the app agent: `recording.stop` leaves an error; the `sensor` event and field
+
+  **2026-12-26:** told on 2026-12-14.
 
 ## 5. Docs, checks, live
 
 - [x] 5.1 Docs: phone-protocol (event, `status.get`, `hello`), architecture, manual, livox_mid360s, CLAUDE.md
 - [x] 5.2 Build, ctest, golden replay against 7ae1bd2 (L2 and Mid-360S logs) byte-identical
-- [ ] 5.3 Architecture review, push
+- [x] 5.3 Architecture review, push
+
+  **2026-12-26:** reviewed and pushed (`main`, 2026-12-14).
+
 - [ ] 5.4 Live on the dev board: the service shows the sensor idle; cable out → not connected with a cause, back → connected; a sensor left sampling goes idle

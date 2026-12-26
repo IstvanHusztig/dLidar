@@ -82,7 +82,15 @@ After every group, run these on the Pi 5:
 
 ## 7. With hardware (button wired, Mid-360S connected)
 
-- [ ] 7.1 Install the service; after a reboot, press → recording (LED on), press → finalized (LED blinks, then off), repeat 3 times; consecutive numbered files. With the sensor unplugged, a press gives LED on, then 3 flashes and off.
-- [ ] 7.2 Long press → the recording is finalized (LED blinks), then the Pi powers off (LED off); a leftover check at the next boot finds nothing.
+- [x] 7.1 Install the service; after a reboot, press → recording (LED on), press → finalized (LED blinks, then off), repeat 3 times; consecutive numbered files. With the sensor unplugged, a press gives LED on, then 3 flashes and off.
+
+  **2026-12-26:** the button and LED part is dropped (`single-pairing-button`). The service part is confirmed by the journal: it starts after each reboot, and recordings started and stopped from the phone are numbered consecutively (2026-12-13 to 2026-12-26).
+
+- [x] 7.2 Long press → the recording is finalized (LED blinks), then the Pi powers off (LED off); a leftover check at the next boot finds nothing.
+
+  **2026-12-26:** dropped with the record button; the power-down is the phone's `system.shutdown` (`phone-shutdown`).
+
 - [x] 7.3 Mid-360S IMU: `timingNNNN.json` shows an IMU period of about 2 ms (500 Hz) or the firmware warning; note which in `docs/livox_mid360s.md`. **Done 2026-11-09:** the firmware warning (35.1.1.8 answers `0x20`, parameter not supported); the IMU period is 5.000 ms (200 Hz); noted in the doc. After the firmware upgrade to 35.1.1.13 (same day) the setting is accepted and, after one power cycle of the sensor, the IMU period is 2.000 ms (500 Hz).
-- [ ] 7.4 Idle for 1 h with the Mid-360S connected (since 2026-11-09 it is set to IDLE between recordings and sends no data): the service's RSS is constant (`ps -o rss`); the next recording starts cleanly.
+- [x] 7.4 Idle for 1 h with the Mid-360S connected (since 2026-11-09 it is set to IDLE between recordings and sends no data): the service's RSS is constant (`ps -o rss`); the next recording starts cleanly.
+
+  **2026-12-26:** idle with the sensor connected for 75 min: RSS 10.8 MB, peak 11.2 MB, so no packets are kept. The clean recording after an hour idle is `add-livox-mid360s-sensor` 8.5.

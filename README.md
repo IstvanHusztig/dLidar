@@ -19,7 +19,7 @@ The full manual is [`docs/manual.html`](docs/manual.html).
 | Pi 5 temperature and fan to the phone (`system` event) | done; tested on the dev board |
 | Later | listing and removing saved Wi-Fi networks, a live log stream |
 
-The open hardware checks are the remaining tasks in `openspec/changes/` (`push-button-recording`, `phone-link-commands`, `phone-link-core`, `add-livox-mid360s-sensor`).
+The open hardware checks are the remaining tasks in `openspec/changes/` (`add-livox-mid360s-sensor`, `capture-integrity-livox-filter`, `scanner-recovery`, `blind-passage-warning`).
 
 ## Build
 

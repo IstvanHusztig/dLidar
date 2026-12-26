@@ -72,12 +72,15 @@ From group 2 on, after every group, run on the Pi 5:
   - the console output of `bin/dLidar --once` without a sensor is byte-identical to the previous build's;
   - in service mode, `/run/dlidar/dlidar.sock` (or `$XDG_RUNTIME_DIR/dlidar.sock` when run by hand) exists with mode 0600 and is gone after a clean exit;
   - a second dLidar warns and leaves the first one's socket alone.
-- [ ] 5.2 `tools/phone_client.py` (D9). Verify against `bin/dLidar` in service mode:
+- [x] 5.2 `tools/phone_client.py` (D9). Verify against `bin/dLidar` in service mode:
   - `hello`, `info.get` and `status.get` print their responses;
   - `--follow` shows preparing → … → idle or error for a button-started recording;
   - with `--once`, `--wait 5 --follow` shows the warning and the error of a start without a sensor.
 
   Verified 2026-11-03: hello, info.get, status.get, an unknown command (exit 1), and the `--once` warning + error. Still open: the button-started recording (needs the button and a sensor; the same event flow is covered by ctest `phone_socket`).
+
+  **2026-12-26:** the followed recording was done with recordings started from the phone (state events and warnings on the live service since 2026-12-09); the record button no longer exists (`single-pairing-button`).
+
 - [x] 5.3 Docs:
   - `docs/architecture.md`: the phone link as an input and output channel example; `src/application/remote/`, the new ports and `src/adapters/phone/` in "What lives where"; the GLib loop in the data flow; Deferred updated (the BLE transport still to come);
   - `docs/manual.html`: the socket, `tools/phone_client.py`, `libglib2.0-dev`;
@@ -87,7 +90,9 @@ From group 2 on, after every group, run on the Pi 5:
 
 ## 6. Integration
 
-- [ ] 6.1 Run the full ctest suite, `tools/golden_replay.sh` (identical), and the `--once` console comparison from 5.1. Run the architecture-reviewer agent on the branch. Verify that everything passes and the reviewer reports PASS.
+- [x] 6.1 Run the full ctest suite, `tools/golden_replay.sh` (identical), and the `--once` console comparison from 5.1. Run the architecture-reviewer agent on the branch. Verify that everything passes and the reviewer reports PASS.
+
+  **2026-12-26:** done with the merges into `main` (ctest, golden replay and architecture review approvals for each).
 
 ## Workflow follow-up
 

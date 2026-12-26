@@ -51,7 +51,9 @@
   - unplugging the sensor's Ethernet during a recording gives the `sensor_silent` error as today, with a `WARNING:` 0x0401 line after reconnecting;
   - if the battery can be run low safely, a start with the voltage fault names 0x0116 (otherwise the start error is verified only by the unit tests)
 - [x] 4.4 Architecture review (architecture-reviewer agent) passes for the commit
-- [ ] 4.5 Tell the app agent the new kind `sensor_fault` (the app decides how to show it)
+- [x] 4.5 Tell the app agent the new kind `sensor_fault` (the app decides how to show it)
+
+  **2026-12-26:** told on 2026-12-14.
 
 ## 5. Warnings and start causes to the phone (added after the live test)
 
@@ -72,4 +74,6 @@
   - `RecordSession` (`sensor_warning` row with level warning; start reason text; no reason → today's text);
   - `DeferredSensor` (an open failure's `why`, the sensor's `StartFailure` after the reset);
   - `livox_health` (warning generation, journal-only code)
-- [ ] 5.5 Docs (phone-protocol warning kinds and levels, recording-format kinds, livox_mid360s, architecture, manual, CLAUDE.md), the app message, build, ctest, golden replay, review, and a live check: the cable out at the start, and the unplug during a recording
+- [x] 5.5 Docs (phone-protocol warning kinds and levels, recording-format kinds, livox_mid360s, architecture, manual, CLAUDE.md), the app message, build, ctest, golden replay, review, and a live check: the cable out at the start, and the unplug during a recording
+
+  **2026-12-26:** live checks from the journal of 2026-12-09: cable out at the start (14:57, the error names the missing address and the cable), unplug during a recording (15:01, "no points from the sensor for 10 s", what was captured was saved). Merged after review.

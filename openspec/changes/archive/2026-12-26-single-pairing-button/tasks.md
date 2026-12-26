@@ -19,4 +19,6 @@
 - [x] 4.1 Manual (wiring, service, settings, layers, threads), architecture, CLAUDE.md, livox_mid360s, systemd comments, code comments
 - [x] 4.2 Build, ctest, golden replay (L2 and Mid-360S logs) byte-identical
 - [x] 4.3 Architecture review, push, restart the service; check the ready text, the pairing button warning or press, and a second `bin/dLidar` being refused
-- [ ] 4.4 Rewire the pairing button to pin 11 / GPIO 17 and test a short press and a 5 s hold (user, hardware)
+- [x] 4.4 Rewire the pairing button to pin 11 / GPIO 17 and test a short press and a 5 s hold (user, hardware)
+
+  **2026-12-26:** moved to `add-livox-mid360s-sensor` 8.6 with the other hardware checks (postponed by the user, 2026-12-14); **not tested yet**.

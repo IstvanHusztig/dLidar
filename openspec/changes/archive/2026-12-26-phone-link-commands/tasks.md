@@ -28,13 +28,15 @@
 ## 5. On the dev board
 
 - [x] 5.1 With the service and no sensor: `tools/phone_client.py recording.start` gives `accepted:true` and `phone_client.py --follow` shows preparing → error. `recording.stop` while preparing gives `accepted:true` and no files. `recording.start` while preparing gives `accepted:false`. The journal shows the `local client: …` lines. With the phone: the same through the app once its agent offers start and stop.
-- [ ] 5.2 **Parked** (user, 2026-11-03: the button and LED are mounted when the lidar arrives). Pairing button (when mounted, GPIO 22 / pin 15 to GND / pin 20):
+- [x] 5.2 **Parked** (user, 2026-11-03: the button and LED are mounted when the lidar arrives). Pairing button (when mounted, GPIO 22 / pin 15 to GND / pin 20):
   - a short press opens the window, and the LED flashes twice a second;
   - a 5 s hold forgets the phones and opens the window;
   - a press during a recording changes nothing in it;
   - the record button's power-down is unchanged.
 
   Until it is mounted, check the same through `tools/pair.sh` and `tools/pair.sh --forget`, the LED pattern included.
+
+  **2026-12-26:** replaced by `single-pairing-button`: one pairing button on GPIO 17, no record button, no LED. Its hardware test is `add-livox-mid360s-sensor` 8.6.
 
 ## 6. Docs and integration
 

@@ -39,16 +39,22 @@
 - [x] 6.1 Put dMapper's frozen values into the defaults (`on`, `off`, `reading` and the rest). Verify: the settings test asserts them.
 - [x] 6.2 Run `blind_passage_replay` on recording 9, Livox 3 and Livox 4, and compare row for row with dMapper's per-window tables and events (`tools/compare_passage.py`): counts equal, eigenvalues within 1e-6 relative, events equal. Verify: the script reports all three recordings matching.
   Done 2026-12-09 against dMapper af54017c (`reference/`): all 853 windows and 20 events of recordings 9, 3 and 4 match. Needed: double coordinates on the LAZ grid (`LazCoordinate`, float32 put boundary points in the other cube), the mean reading and axis of events, and the `limit` setting (30 s, note `limit`, re-arm).
-- [ ] 6.3 Live against replay: record (or replay with `replay_capture --blind-passage` at real speed) and compare `passageNNNN.tsv` with `blind_passage_replay` on the same LAZ. Verify: the windows not dropped agree within tolerance.
+- [x] 6.3 Live against replay: record (or replay with `replay_capture --blind-passage` at real speed) and compare `passageNNNN.tsv` with `blind_passage_replay` on the same LAZ. Verify: the windows not dropped agree within tolerance.
+
+  **2026-12-26:** `blind_passage_replay` on the LAZ of the two recordings of 2026-12-26 (106 and 117 windows) equals the live `passageNNNN.tsv` in every window: counts, eigenvalues, ratio and state, difference 0.
 
 ## 7. Cost and field check on the dev board
 
 - [ ] 7.1 Measure the ms per window of `blind_passage_replay` on the Pi 5 for the three recordings (median, p99), and the live `ms` column and drops during a 10 min recording. Verify: numbers in the change's notes, with no `storage_slow` warning and no dropped chunks.
+
+  **2026-12-26, fails:** `blind_passage_replay` needs 99–107 ms per window (p99 140–153 ms), but live the detector is far slower: median 733 and 797 ms in the two short recordings, and 1208 ms (p99 1823 ms) in the 660 s forest recording, where 139 of 661 windows were dropped. The capture itself was not affected (no `storage_slow`, no lost packet). To do: make the live detector faster than its 1 s window, then measure again.
 - [ ] 7.2 Board test with the user: a corridor walked toward and away from a board of known size at one end, with the size noted. Verify: the recording goes to dMapper's session for its threshold work; the warning start and end arrive on the phone within 1 s of their decision times.
 
 ## 8. Docs
 
-- [ ] 8.1 `docs/recording-format.md` (format 5, both files, an open stretch at a crash), `docs/phone-protocol.md` (kinds, `passage`, `blind_passage`, the exception to "no cleared event"), `docs/architecture.md`, `docs/manual.html`, `docs/livox_mid360s.md` (settings), `CLAUDE.md`. Verify: the codec doc test passes, and the architecture review finds the docs in step.
+- [x] 8.1 `docs/recording-format.md` (format 5, both files, an open stretch at a crash), `docs/phone-protocol.md` (kinds, `passage`, `blind_passage`, the exception to "no cleared event"), `docs/architecture.md`, `docs/manual.html`, `docs/livox_mid360s.md` (settings), `CLAUDE.md`. Verify: the codec doc test passes, and the architecture review finds the docs in step.
+
+  **2026-12-26:** the documents are in place and passed the architecture reviews.
 
 ## Workflow follow-up
 

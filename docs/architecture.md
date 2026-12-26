@@ -211,7 +211,7 @@ No core change is needed; `tests/application/fake_sensor.h` is a minimal example
 - The timing report JSON is built in the domain (`ImuTimeline::Report`, `AddRecordingInfo`). It belongs in a storage serializer, but moving it risks byte changes.
 - `ContinuousDataWriter` still emits the timestamp-order warnings itself.
 - `CaptureTiming` also holds the clock-integrity guard (reorder and backward-jump detection); a small `ClockGuard` in the domain would keep it single-purpose.
-- With confidence filtering on (the shipped `dlidar.toml`), a Mid-360S point packet with a version other than 0 or non-zero reserved header bytes ends the recording in Error, and so does one non-finite IMU sample: the bring-up check of the real firmware's headers (openspec `capture-integrity-livox-filter`) is still open.
+- With confidence filtering on (the shipped `dlidar.toml`), a Mid-360S point packet with a version other than 0 or non-zero reserved header bytes ends the recording in Error, and so does one non-finite IMU sample. Firmware 35.1.1.13 passes (recordings up to 11 min); check again after a firmware upgrade.
 - `PointRecord` and the LAZ extra bytes keep the L2's layout (such as `raw_range` as uint16 mm); since format 3 each sensor defines what they mean (`RecordingProfile`, the Mid-360S puts distance and azimuth/elevation there). A sensor with other per-point data needs a new format.
 - The Mid-360S's lens/window status (HMS code 0x0104) is only logged (`livox-diagnostics`), not a `lens_dirty` warning: the port's `LensDirtiness()` is a percentage, the Mid-360S gives a warning level.
 - The L2 has no `Health()` yet.

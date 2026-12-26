@@ -125,13 +125,16 @@ Groups 1–3 must also leave `tools/golden_replay.sh <base>` byte-identical, whe
 ## 7. Integration checks without hardware
 
 - [x] 7.1 Clean build from a fresh clone (`git clone --recursive`, `cmake --preset ninja`, `cmake --build build`) and full ctest; verify everything passes.
-- [ ] 7.2 `bin/dLidar` with no settings file on the L2 rig: start-up, recording, Ctrl-C finalization; verify the files are complete, `timingNNNN.json` says format 3 / `unitree_l2`, and `tools/check_imu_timestamps.py` is clean. **Dropped 2026-10-27:** the L2's IMU is broken and will not be replaced soon; not done.
+- [x] 7.2 `bin/dLidar` with no settings file on the L2 rig: start-up, recording, Ctrl-C finalization; verify the files are complete, `timingNNNN.json` says format 3 / `unitree_l2`, and `tools/check_imu_timestamps.py` is clean. **Dropped 2026-10-27:** the L2's IMU is broken and will not be replaced soon; not done.
+
+  **2026-12-26:** closed as dropped.
+
 - [x] 7.3 Measure resources with `replay_capture --sensor=livox_mid360s` over 300 s of synthetic data at Mid-360S rates on the Pi 5, inside `systemd-run --user --scope -p MemoryMax=900M`, writing to the SD card (`/usr/bin/time` is not installed: peak RSS from `getrusage` and `/proc`). The replay is unpaced (7.5× real time), so its chunk backlog and peak RSS are upper bounds and no console channel shows the backlog warning; the paced check is 8.4. Measured: capture 39.8 s, finalization 95.5 s, peak RSS 529 MB, SD card 51.7 MB/s sustained (5× the needed 9.6 MB/s); recorded in `docs/livox_mid360s.md`.
 
 ## 8. Bring-up with the Mid-360S (when connected)
 
 - [x] 8.1 Network: the sensor is found, the firmware version is printed or a warning appears, and point and IMU packets flow. Record which commands time out (#125) in `docs/livox_mid360s.md`. **Done 2026-11-09** (dev board, service mode, sensor flat on a table): firmware 35.1.1.8, every command answered. Refused: the IMU setting (`0x20`, so 200 Hz) and work mode sleep (`0x02`: the Mid-360S has no sleep mode); `Stop` now sets IDLE (0x02), after which the sensor sends no data, and the next start wakes it in ~8 s. Warnings now print the sensor's return code. Network: the sensor at 192.168.1.109 sending to 192.168.1.5, next to the Pi's Wi-Fi on the same subnet (/32 address and host route, recorded in the doc).
-- [ ] 8.2 Frame and mount check:
+- [x] 8.2 Frame and mount check:
   - with the device level, the IMU CSV shows accZ ≈ +1 g;
   - nose down gives the expected accX sign, and left side down the expected accY sign;
   - a wall in front appears at +X in the LAZ.
@@ -139,12 +142,20 @@ Groups 1–3 must also leave `tools/golden_replay.sh <base>` byte-identical, whe
   Set `mount` in `dlidar.toml` and the default in `settings.cpp` if it differs. Verify by repeating the check.
 
   **2026-11-09:** the axes come from the user manual (p. 18–19: +Z out of the dome, +X away from the M12 connector); the user skipped the wall test. Flat on a table (`"+X +Y +Z"`) the IMU read accZ 0.995 g, accX −0.001 g, accY 0.004 g. The handheld mount is `"+Z +X +Y"` (dome forward, connector right), now the default (`kLivoxMount` in `device_config.h`; this task's settings.cpp is device_config.h). Still to do: one recording held level on the handheld shows accZ ≈ +1 g.
-- [ ] 8.3 Timing:
+
+  **2026-12-26:** the handheld held level at the start of two recordings (mean of the first 2 s): acc (0.044, −0.022, 1.001) g and (0.034, −0.074, 0.998) g. The mount default stays.
+
+- [x] 8.3 Timing:
   - `timingNNNN.json` shows method `sensor` with the auto checks passed and `imu_period_ns` ≈ 5,000,000;
   - in `packetstateNNNN.tsv`, packet k+1's stamp minus packet k's equals `time_interval·100·dot_num/(dot_num−1)/dot_num`, to within 1 µs (this confirms the per-point time formula);
   - `bin/replay_packets packetsNNNN.bin` shows no unexpected gaps.
+
+  **2026-12-26:** confirmed on recordings of 116 s and 660 s: `imu_time_source` `sensor`, all auto checks passed, IMU period 2.000 ms (500 Hz), no lost or dropped sample. Over 242,080 point packets the stamp step is 480 µs (= 96 × 5 µs, the per-point time formula) for 98.8%; the others are 500 µs (3,011) or 520 µs (4), so the sensor itself starts about every 80th packet 20 µs late; no lost packet.
+
 - [ ] 8.4 Resources over a 5 min recording on a 2 GB Pi 5 (or the dev Pi 5 under `MemoryMax=1900M`): no backlog warning; peak RSS and CPU recorded in `docs/livox_mid360s.md`.
 
 ## Workflow follow-up
 
 - Archive `clean-architecture-sensor-port` after its hardware tasks are done, then this change. The ADDED-only deltas work in either order.
+- [ ] 8.5 After an hour idle with the sensor connected, a recording from the phone starts cleanly (from `push-button-recording` 7.4).
+- [ ] 8.6 Pairing button (from `single-pairing-button` 4.4; postponed by the user on 2026-12-14): wire it to pin 11 (GPIO 17) and pin 9 (GND); a short press opens the pairing window, a 5 s hold forgets every phone and opens it.

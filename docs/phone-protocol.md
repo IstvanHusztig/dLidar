@@ -1,6 +1,6 @@
 # dLidar phone protocol, version 1
 
-The contract between dLidar (the scanner) and a client such as the Android app. It is the same over every transport: the local Unix socket and Bluetooth LE. The requirements are in `openspec/changes/phone-link-core/specs/phone-api/spec.md`; this document explains them for client authors.
+The contract between dLidar (the scanner) and a client such as the Android app. It is the same over every transport: the local Unix socket and Bluetooth LE. The requirements are in `openspec/specs/phone-api/spec.md` and its neighbours `phone-*`; this document explains them for client authors.
 
 Version 1 lets a client query and watch the scanner, start and stop recordings, put the scanner on a Wi-Fi network, and read its log.
 

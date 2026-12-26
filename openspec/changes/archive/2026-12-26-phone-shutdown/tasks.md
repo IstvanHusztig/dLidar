@@ -14,4 +14,6 @@
 
 - [x] 3.1 `docs/phone-protocol.md` (command, answer, timing, no `busy`), `docs/manual.html` (phone section, power-down), `docs/architecture.md` (port), `CLAUDE.md`; verify that `ctest --test-dir build --output-on-failure` passes, including `architecture`
 - [x] 3.2 `tools/golden_replay.sh HEAD`: recordings unchanged
-- [ ] 3.3 On the dev board with the service running the new build: `tools/phone_client.py hello` lists `system.shutdown` (the session does not send it: it would power off the machine it runs on); the user sends it from the phone and checks the halt time and the LED
+- [x] 3.3 On the dev board with the service running the new build: `tools/phone_client.py hello` lists `system.shutdown` (the session does not send it: it would power off the machine it runs on); the user sends it from the phone and checks the halt time and the LED
+
+  **2026-12-26:** sent from the phone several times since 2026-12-09 (journal: `phone: shutdown`); on 2026-12-14 the machine was down about 6 s after the command, and the service came back at the next boot. No LED any more.

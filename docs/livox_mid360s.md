@@ -2,7 +2,7 @@
 
 How dLidar records the Livox Mid-360S, the second supported sensor next to the Unitree L2. To select it, set `sensor = "livox_mid360s"` in the settings file (`docs/manual.html`, "Settings"). The recording files are the same as for the L2, and their fields are described in `docs/recording-format.md`.
 
-**Status:** connected and recording since 2026-11-09 (firmware 35.1.1.13 since the upgrade the same day, bring-up step 1 done, IMU at 500 Hz). Steps 2 to 4 of the bring-up checklist at the end (axes, timing, resources) still confirm the assumptions marked *to confirm*.
+**Status:** connected and recording since 2026-11-09 (firmware 35.1.1.13 since the upgrade the same day, bring-up step 1 done, IMU at 500 Hz). Of the bring-up checklist at the end, axes and timing are confirmed on recordings (2026-12-26); the live memory and CPU use (step 4) is still to be measured.
 
 ## The sensor
 
@@ -55,7 +55,7 @@ Each point has a tag byte with three 2-bit confidence fields: bits 0–1 glued o
 
 **Blind passages.** The blind-passage detector (`[blind_passage]` in the settings, `docs/manual.html`; files in `docs/recording-format.md`) reads the points after this filter, as written to the LAZ, in the mounted frame. On the dev board a Mid-360S second (about 135 000 points) takes about 17 ms at -O2 and 115 ms in the service's -O0 build (`bin/blind_passage_replay` on recordings 0003 and 0004).
 
-Filtering accepts only version 0 packets with zero reserved header bytes. The pinned SDK calls bytes 12–23 reserved, while the protocol text mentions `pack_info.tag_type` without a field layout in its table. We do not guess its offset: a nonzero reserved header or unknown version stops filtered recording with an explicit unsupported-format error. Unfiltered recording still captures the raw header bytes and tags for investigation. Validate the real firmware's headers at bring-up before unattended capture.
+Filtering accepts only version 0 packets with zero reserved header bytes. The pinned SDK calls bytes 12–23 reserved, while the protocol text mentions `pack_info.tag_type` without a field layout in its table. We do not guess its offset: a nonzero reserved header or unknown version stops filtered recording with an explicit unsupported-format error. Unfiltered recording still captures the raw header bytes and tags for investigation. Firmware 35.1.1.13 sends version 0 and zero reserved bytes (recordings up to 11 min, 2026-12); check again after a firmware upgrade.
 
 Packet diagnostics append counts and raw tags (see `docs/recording-format.md`). These add roughly 0.5 MB/s at 200k points/s, including hex tags and counters. Capture with filtering **off** to collect a baseline for offline off/low/strict comparisons: tags alone cannot reconstruct the coordinates of points already discarded. Recording 0003 has no individual tags and cannot supply this comparison. No claim that filtering fixes its trajectory bend has been validated.
 
@@ -174,5 +174,7 @@ The sample's config uses host `192.168.1.5` and the default ports; it finds the 
 | Commands without an answer (#125) | none (firmware 35.1.1.8 and 35.1.1.13, 2026-11-09). 35.1.1.8 refused the IMU setting (`0x20`, parameter not supported: 200 Hz stays); 35.1.1.13 accepts it |
 | IMU rate | 500 Hz (period 2.000 ms) on 35.1.1.13, after one power cycle |
 | Mount | `"+Z +X +Y"` on the handheld (dome forward, connector right); axes from the user manual's figure, no wall test |
+| Level check | acc (0.04, −0.02, 1.00) g with the handheld held level (2026-12-26) |
+| Point packet spacing | 480 µs (96 points, 5 µs each) for 98.8% of the packets; about every 80th comes 20 µs later (sensor stamps, 2026-12-26) |
 | Peak RSS / CPU, 5 min | — |
-| Finalization time, 5 min | — |
+| Finalization time | 4 min 29 s for a recording of 11 min (2026-12-15) |
