@@ -55,6 +55,7 @@
     <li><a href="#overview">Overview</a></li>
     <li><a href="#golden">golden_replay.sh</a></li>
     <li><a href="#architecture">check_architecture.py</a></li>
+    <li><a href="#complexity">complexity_report.py</a></li>
     <li><a href="#compare">compare_recording_formats.sh</a></li>
     <li><a href="#replay-capture">replay_capture</a></li>
     <li><a href="#verify">verify_recording_format.py</a></li>
@@ -68,6 +69,7 @@
     <tr><th>Tool</th><th>Use it to</th><th>Input</th><th>Writes</th></tr>
     <tr><td><code>tools/golden_replay.sh</code></td><td>Prove that a code change (refactor) changes no output at all</td><td><code>packetsNNNN.bin</code>, a git revision</td><td>two recordings + identical / not identical</td></tr>
     <tr><td><code>tools/check_architecture.py</code></td><td>Check the layer dependency rule of <code>src/</code> (run by ctest)</td><td><code>src/</code></td><td>report only</td></tr>
+    <tr><td><code>tools/complexity_report.py</code></td><td>Measure how complex the code is, or what a commit changed about it</td><td>a git revision, or <code>--all</code></td><td>report only</td></tr>
     <tr><td><code>tools/compare_recording_formats.sh</code></td><td>Prove that a recording format change keeps the standard content identical</td><td><code>packetsNNNN.bin</code>, a git revision</td><td>two recordings + a pass/fail report</td></tr>
     <tr><td><code>bin/replay_capture</code></td><td>Produce a recording from a packet log without the sensor</td><td><code>packetsNNNN.bin</code></td><td>a full recording</td></tr>
     <tr><td><code>tools/verify_recording_format.py</code></td><td>Compare an old-format and a new-format recording of the same packets</td><td>two recording folders</td><td>report only</td></tr>
@@ -98,6 +100,12 @@
   <pre><code>python3 -I tools/check_architecture.py [--strict] [SRC_DIR]
 python3 -I tools/check_architecture.py --self-test</code></pre>
   <p><code>--strict</code> also rejects sources outside the layer directories and a leftover <code>include/</code> directory.</p>
+
+  <h2 id="complexity">complexity_report.py <span class="tag">Python</span></h2>
+  <p>Measures dLidar's own code with <a href="https://github.com/terryyin/lizard">lizard</a>. For a commit it lists the changed functions that are over a limit or more complex than before; with <code>--all</code> it lists every function over a limit and the largest files. The limits are cyclomatic complexity 15, 80 lines of code and 7 parameters. They mark code worth reading, so the exit code is 0 whatever is found.</p>
+  <pre><code>python3 -m venv ~/venv-lizard &amp;&amp; ~/venv-lizard/bin/pip install lizard   # once
+python3 tools/complexity_report.py [REV | --all]</code></pre>
+  <p>The Claude Code agent <code>structure-reviewer</code> uses it to review every commit for complexity, separation of concerns and single responsibility. The review only advises; it blocks nothing.</p>
 
   <h2 id="compare">compare_recording_formats.sh <span class="tag">shell</span></h2>
   <p>Replays the same packets through an older dLidar commit and the working tree. It then checks that the standard recording content is identical and the newer additions are consistent. Run it after any change to what a recording contains. The rule is that changes only add data and dMapper must read new recordings exactly as old ones.</p>

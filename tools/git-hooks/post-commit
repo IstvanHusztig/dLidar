@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Queues the new commit for the structure-reviewer agent (structure_review.sh). Never fails a commit.
+"$(dirname "$0")/structure_review.sh" queue || true
