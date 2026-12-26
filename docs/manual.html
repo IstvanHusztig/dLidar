@@ -428,7 +428,7 @@ tools/phone_client.py --wait 5 --follow    # waits for a dLidar that is just sta
     <tr><td>main</td><td>Wiring, then waits for the recording to end.</td></tr>
     <tr><td>controller worker</td><td>Runs the recordings: sensor start-up, packet loop, timing, chunking, and sends the events.</td></tr>
     <tr><td>writer (one per recording)</td><td>Hands the chunks to the storage, so a slow SD card never delays packet reading.</td></tr>
-    <tr><td>blind-passage detector (one per recording)</td><td>Computes one reading per second of points (0.7 to 1.2 s each on the Pi 5 in the current unoptimised build); when busy it skips a second, never delaying the recording.</td></tr>
+    <tr><td>blind-passage detector (one per recording)</td><td>Computes one reading per second of points (about 0.1 to 0.2 s each on the Pi 5); when busy it skips a second, never delaying the recording.</td></tr>
     <tr><td>one per async output channel</td><td>Delivers events to that channel (the phone link) through a small queue; a slow or broken channel never affects a recording.</td></tr>
     <tr><td>phone loop</td><td>Runs the phone link (GLib main loop): the socket, Bluetooth LE, the requests, the events for each client, <code>log.get</code>.</td></tr>
     <tr><td>pairing button</td><td>Reads the pairing button and turns presses into the pairing window.</td></tr>
