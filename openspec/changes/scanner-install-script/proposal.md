@@ -7,7 +7,7 @@ The scanner runs on the development Pi's SD card, so the development Pi cannot b
 ## What Changes
 
 - **A package built on the development Pi.** One command there builds dLidar and packs the program, its library, its settings, the service files, the tools and the install script into one file, named after its version. The scanner needs no source code, compiler or GitHub access.
-- **A `release` branch.** Work goes to `main` as before. A release moves `release` to a tested state of `main` and gives it a version number (`v0.1.0`, `v0.2.0`, …). Packages for the scanner are built from there, so each one can be traced to one released state.
+- **A `release` branch.** Work goes to `main` as before. A release moves `release` to a tested state of `main` and gives it a version number (`v27.1a`: the first release of 2027, an alpha). Packages for the scanner are built from there, so each one can be traced to one released state.
 - **An install script inside the package.** Run once with `sudo` on a fresh Raspberry Pi OS (64-bit), it sets up everything dLidar needs:
   - missing system packages;
   - the program in a versioned folder under `/opt/dlidar`, the settings in `/etc/dlidar/dlidar.toml`, the recordings folder;
@@ -37,6 +37,6 @@ None. The program, the service and the settings keep their behaviour.
 
 - **New:** `installer/make_package.sh` (development Pi), `installer/` (install script and its helpers), a ctest for them, a section in `docs/manual.html`, `docs/releasing.md`, the branch `release` and its version tags.
 - **Reused as they are:** `systemd/dlidar.service`, the two polkit rules, `dlidar.toml`, `tools/pair.sh`, `tools/phone_client.py`.
-- **No C++ change**, so recordings, the phone protocol and what dMapper reads stay the same. Only the version text in `timingNNNN.json` and `info.get` now reads `v0.1.0` instead of a commit number.
+- **No C++ change**, so recordings, the phone protocol and what dMapper reads stay the same. Only the version text in `timingNNNN.json` and `info.get` now reads `v27.1a` instead of a commit number.
 - **The development Pi** keeps running dLidar from the repository. The script refuses to replace that setup.
 - **Hardware:** the final test needs a spare SD card, a Pi 5, the Mid-360S and the phone.

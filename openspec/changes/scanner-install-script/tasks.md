@@ -24,12 +24,12 @@
 - [x] 4.1 The report and `install.sh --check` (service, phone link through `status.get`, Bluetooth, Ethernet address, sensor). Verify with ctest `install_script`: all working, no sensor (success), service failing on a bad setting (dLidar's message shown, error).
 - [x] 4.2 `docs/manual.html`: "Setting up a scanner": flashing (64-bit Lite, own host name, user, Wi-Fi with country, SSH), copying the package, installing, `--name`, pairing, `--check`, changing settings, updating, going back, returning the old card to the development Pi. The existing hand installation stays, marked as the one for the development Pi. `docs/architecture.md` and `CLAUDE.md` name `installer/`. Verify: every command and path in it exists in the package; group 5 follows it and fixes any gap found.
 
-## 5. On the new card, with the user
+## 5. On the new card, with the user (release `v27.1a`)
 
 - [ ] 5.1 Flash a card with the current Raspberry Pi OS Lite (64-bit) and follow the guide without the sensor. Verify: the script ends successfully with the sensor as a notice; after a reboot the app finds the scanner. Note the system's version, its journal setting and the time the script took.
 - [ ] 5.2 With the sensor: verify that it is found with the Wi-Fi on 192.168.1.x, and that a 10 min recording has no lost packets.
 - [ ] 5.3 Phone functions: verify pairing, pairing again after `pair.sh --forget`, joining a Wi-Fi network and rejoining after a reboot, the log from before the reboot, and power down.
-- [ ] 5.4 Run the script again with the same test package. After the merge into `main`, release `v0.1.0` (`docs/releasing.md`), build its package and install it over the test package. Verify: `info.get` gives version `v0.1.0`; settings, recordings, paired phone and Wi-Fi networks are still there; the previous version's script brings it back.
+- [ ] 5.4 Run the script again with the same package, then with the next release's. Verify: `info.get` gives the new version; settings, recordings, paired phone and Wi-Fi networks are still there; the previous version's script brings it back.
 - [ ] 5.5 Return the old card to the development Pi with its service turned off. Verify: the repository builds and its tests pass there, and the scanner works on its new card.
 
 ## Workflow follow-up

@@ -16,8 +16,8 @@ One command on the development Pi SHALL produce a single package file with every
 The package command SHALL build only a released state: a commit of the `release` branch with a version tag and no uncommitted changes. For anything else it SHALL stop and name the reason, unless told to make a test package. A test package's version SHALL differ from every released version.
 
 #### Scenario: Package of a release
-- **WHEN** the package command runs on the commit released as `v0.1.0`
-- **THEN** it writes one file named after `v0.1.0`, and the installed scanner reports `v0.1.0` to the phone
+- **WHEN** the package command runs on the commit released as `v27.1a`
+- **THEN** it writes one file named after `v27.1a`, and the installed scanner reports `v27.1a` to the phone
 
 #### Scenario: Not a release
 - **WHEN** the package command runs on a commit without a version tag, or with uncommitted changes

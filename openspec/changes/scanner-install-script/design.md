@@ -111,13 +111,13 @@ One long-lived branch, `release`, next to `main`:
 main      ──●──●──●──●──●──●──
                 ↓        ↓
 release   ──────●────────●────
-             v0.1.0    v0.2.0
+             v27.1a    v27.2a
 ```
 
-- **A release:** `release` is moved forward to a commit of `main` (`git merge --ff-only`), then gets an annotated tag `vMAJOR.MINOR.PATCH`. So a released commit is exactly one that was reviewed and tested on `main`.
-- **An urgent fix** while `main` holds unfinished work: a branch from `release`, reviewed as usual, merged into `release` and tagged (`v0.1.1`), then `release` merged back into `main`. After that `release` can move forward again.
-- **Numbers:** PATCH for fixes, MINOR for new functions, MAJOR when a scanner or the app needs a manual step. The first is `v0.1.0`, because the README calls dLidar not production ready.
-- **The version comes from the tag:** the build already runs `git describe --always --dirty`, which gives `v0.1.0` on the tagged commit and `v0.1.0-5-g1a2b3c4` five commits later. No version number is written in a file.
+- **A release:** `release` is moved forward to a commit of `main` (`git merge --ff-only`), then gets an annotated tag `vYY.N`, plus `a` for an alpha. So a released commit is exactly one that was reviewed and tested on `main`.
+- **An urgent fix** while `main` holds unfinished work: a branch from `release`, reviewed as usual, merged into `release` and tagged (`v27.2a`), then `release` merged back into `main`. After that `release` can move forward again.
+- **Numbers** (user, 2026-12-26): `v27.1a` is the first release of 2027, an alpha. Every release takes the next number, also a fix.
+- **The version comes from the tag:** the build already runs `git describe --always --dirty`, which gives `v27.1a` on the tagged commit and `v27.1a-5-g1a2b3c4` five commits later. No version number is written in a file.
 - **Review:** the push hook already asks for an approved architecture review on every branch, and the commits of `main` have it. The merge hook covers only `main`; it is extended to `release` for the urgent fixes.
 - **Packages** are not stored in git. The tag can rebuild one. Each is attached to its tag as a GitHub Release: it stays there next to its code, and updates from the app could load it from there. Google Drive would do as a second copy; WeTransfer links expire.
 
@@ -134,9 +134,9 @@ Alternatives: one branch per version (`release/0.1`) only pays off when several 
 
 ## Migration Plan
 
-1. Build a test package on the old card and test it on a newly flashed card (group 5).
-2. Merge this change into `main`. `feature/blind-passage-speed` should be in `main` by then, so the first release has the fast detector.
-3. Release `v0.1.0` and install it over the test package, which also tests updating.
+1. Merge this change, with `feature/blind-passage-speed`, into `main` and release `v27.1a` (user's decision, 2026-12-26: an alpha before the test on a card).
+2. Test it on a newly flashed card (group 5).
+3. What the test finds is fixed in the next release, installed over the first, which also tests updating.
 4. Copy the recordings still needed. The old card goes back to the development Pi, with its service turned off.
 
 Way back at any time: put the old card into the scanner.
