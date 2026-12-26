@@ -18,11 +18,18 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/lib/${CMAKE_SYSTEM_PROC
 set(UNITREE_SDK_LIB ${PROJECT_SOURCE_DIR}/lib/${CMAKE_SYSTEM_PROCESSOR}/libunitree_lidar_sdk.a)
 
 # Layers (docs/architecture.md). dlidar_core = src/domain + src/application:
-# include path src/ only, no vendor SDK, no LASzip, nothing to link. Which
+# include path src/ only, no vendor SDK, no LASzip. Which
 # headers each layer may include is checked by ctest architecture.
+# The core is headers only, except the blind-passage reading: the one heavy
+# computation during a recording, optimised in every build (at -O0 it takes
+# longer than the 1 s window it computes).
+add_library(dlidar_passage STATIC src/domain/passage/blind_passage.cpp src/domain/passage/eigen3.cpp)
+set_target_properties(dlidar_passage PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib)
+target_include_directories(dlidar_passage PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_options(dlidar_passage PRIVATE -O2)
 add_library(dlidar_core INTERFACE)
 target_include_directories(dlidar_core INTERFACE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(dlidar_core INTERFACE pthread)
+target_link_libraries(dlidar_core INTERFACE dlidar_passage pthread)
 
 # Unitree L2 adapter (src/adapters/unitree_l2): the only code that sees the vendor SDK.
 add_library(dlidar_l2 STATIC

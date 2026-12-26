@@ -79,19 +79,6 @@ int main(int argc, char **argv)
     if (base.compare(0, 5, "lidar") == 0)
         index = std::max(1, atoi(base.c_str() + 5));
 
-    // Windows in file order: the LAZ holds the points as recorded, in time order.
-    std::vector<std::pair<int64_t, std::vector<PassagePoint>>> windows;
-    if (!ReadLazPoints(args[0], [&](const LazPoint &p) {
-            const int64_t w = (int64_t)std::floor(p.t);
-            if (windows.empty() || w > windows.back().first)
-                windows.push_back({w, {}});
-            windows.back().second.push_back({p.x, p.y, p.z, p.t});
-        }, error))
-    {
-        fprintf(stderr, "%s\n", error.c_str());
-        return 1;
-    }
-
     FilePassageLog log(args[1], index);
     FileEventLog events(args[1], index);
     PassageTracker tracker(s);
@@ -105,11 +92,12 @@ int main(int argc, char **argv)
                e.start ? "" : (" duration=" + std::to_string(e.duration)).c_str(),
                e.note.empty() ? "" : (" " + e.note).c_str());
     };
-    for (const auto &w : windows)
-    {
+    int64_t window = 0;
+    std::vector<PassagePoint> points; // of `window`
+    auto compute = [&] {
         const auto t0 = std::chrono::steady_clock::now();
         PassageWindowRow row;
-        row.reading = ComputePassageReading(s, w.first, w.second);
+        row.reading = ComputePassageReading(s, window, points);
         row.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         ms.push_back(row.ms);
         std::optional<PassageEvent> e = tracker.Add(row.reading);
@@ -121,7 +109,27 @@ int main(int argc, char **argv)
                r.axis[1], r.axis[2], row.blind ? "blind" : "open", row.ms);
         if (e)
             report(*e);
+    };
+    // Window by window in file order (a long recording does not fit into
+    // memory): the LAZ holds the points as recorded, in time order.
+    if (!ReadLazPoints(args[0], [&](const LazPoint &p) {
+            const int64_t w = (int64_t)std::floor(p.t);
+            if (points.empty())
+                window = w;
+            else if (w > window)
+            {
+                compute();
+                points.clear();
+                window = w;
+            }
+            points.push_back({p.x, p.y, p.z, p.t});
+        }, error))
+    {
+        fprintf(stderr, "%s\n", error.c_str());
+        return 1;
     }
+    if (!points.empty())
+        compute();
     if (std::optional<PassageEvent> e = tracker.Finish("recording_end"))
         report(*e);
     if (!ms.empty())
