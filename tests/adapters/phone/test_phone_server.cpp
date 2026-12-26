@@ -334,7 +334,9 @@ void TestSystemHealth()
 
     slow.stalled = false;
     slow.unread = 0;
+    CHECK(!r.server.Drained(), "a held system health counts as not drained");
     r.server.OnWritable(slow);
+    CHECK(r.server.Drained(), "drained");
     v = slow.Lines();
     CHECK(v.size() == 1 && v[0]["event"] == "system" && v[0]["data"]["cpu_temp_c"] == 71.0 &&
               v[0].value("dropped", 0) == 1,
@@ -379,7 +381,9 @@ void TestSensorStatus()
 
     slow.stalled = false;
     slow.unread = 0;
+    CHECK(!r.server.Drained(), "a held sensor status counts as not drained");
     r.server.OnWritable(slow);
+    CHECK(r.server.Drained(), "drained");
     v = slow.Lines();
     CHECK(v.size() == 1 && v[0]["event"] == "sensor" && v[0]["data"]["state"] == "idle" && v[0].value("dropped", 0) == 1,
           "a backlogged client gets the latest, the older one counted");

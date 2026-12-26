@@ -523,8 +523,7 @@ namespace dlidar::phone
         if (!mailbox_->Empty())
             return false;
         for (const auto &kv : clients_)
-            if (kv.second.held_state || !kv.second.held_passage.empty() || kv.second.pending_progress ||
-                kv.first->Pending() > 0)
+            if (kv.second.Holding() || kv.first->Pending() > 0)
                 return false;
         return true;
     }

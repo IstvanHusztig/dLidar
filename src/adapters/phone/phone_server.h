@@ -90,6 +90,12 @@ namespace dlidar::phone
             std::deque<DeviceWarning> held_passage; // blind-passage warnings of a backlogged client: never dropped
             std::optional<DeviceStatus> pending_progress; // rate-limited or held
             std::optional<ServerClock::TimePoint> last_progress;
+
+            // An event waits in one of the slots above (a new slot belongs here too).
+            bool Holding() const
+            {
+                return held_state || held_sensor || held_system || !held_passage.empty() || pending_progress;
+            }
         };
 
         struct Command
